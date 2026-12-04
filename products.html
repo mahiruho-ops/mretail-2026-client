@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Products & Stock — mretail</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="assets/app.css" />
+</head>
+<body class="bg-[#F7F7F4] text-[#161816] min-h-screen flex">
+
+  <!-- Shared Sidebar -->
+  <div id="sidebar-root"></div>
+
+  <!-- Main Content -->
+  <main class="flex-1 min-w-0 flex flex-col">
+    <!-- Sticky Header -->
+    <header class="bg-[#F7F7F4]/90 backdrop-blur-sm border-b border-[#E5E4DE] sticky top-0 z-20">
+      <div class="max-w-[1320px] mx-auto px-7 h-[60px] flex items-center justify-between gap-4">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <h1 class="text-[16px] font-semibold tracking-[-0.02em] text-[#161816]">Products & Stock</h1>
+          <span id="total-count-badge" class="text-[11.5px] font-mono-code px-2 py-0.5 rounded-full bg-[#ECEBE5] text-[#575B56]">22 items</span>
+        </div>
+
+        <div class="flex items-center gap-2.5 shrink-0">
+          <button onclick="MRetail.showToast('Opening Stock entry creates a new hand-entered lot with no supplier payable')" class="px-3 py-1.5 rounded-lg border border-[#D8D7D0] bg-white hover:bg-[#FAF9F6] text-[12.5px] font-medium text-[#2A2D2A] whitespace-nowrap transition-colors">
+            Opening Stock
+          </button>
+          <a href="product-edit.html?mode=new" class="px-3.5 py-1.5 rounded-lg bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-[12.5px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Add Product</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <div class="max-w-[1320px] w-full mx-auto px-7 py-6 space-y-4">
+
+      <!-- Quick View Tabs + Summary Metrics -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-1.5 flex-wrap" id="quick-tabs">
+          <button data-qtab="all" class="qtab active px-3 py-1.5 rounded-lg text-[12.5px] font-medium bg-[#161816] text-white">All Catalog</button>
+          <button data-qtab="physical" class="qtab px-3 py-1.5 rounded-lg text-[12.5px] font-medium bg-white border border-[#E2E1DB] text-[#535753] hover:text-[#161816]">Physical Goods</button>
+          <button data-qtab="service" class="qtab px-3 py-1.5 rounded-lg text-[12.5px] font-medium bg-white border border-[#E2E1DB] text-[#535753] hover:text-[#161816]">Services</button>
+          <button data-qtab="expiring" class="qtab px-3 py-1.5 rounded-lg text-[12.5px] font-medium bg-white border border-[#E2E1DB] text-[#535753] hover:text-[#161816] inline-flex items-center gap-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-[#D97706]"></span>
+            Expiring / Expired Lots
+          </button>
+          <button data-qtab="low" class="qtab px-3 py-1.5 rounded-lg text-[12.5px] font-medium bg-white border border-[#E2E1DB] text-[#535753] hover:text-[#161816]">Low Stock</button>
+        </div>
+
+        <div class="text-[12px] text-[#6B6F6A] flex items-center gap-3 tabular-nums">
+          <span>Active Lots: <strong class="text-[#161816] font-semibold" id="stat-lots">25</strong></span>
+          <span class="text-[#D4D3CB]">|</span>
+          <span>Stock Value (Cost): <strong class="text-[#161816] font-semibold" id="stat-value">₹0</strong></span>
+        </div>
+      </div>
+
+      <!-- Main Table Card -->
+      <section class="ledger-card rounded-xl overflow-hidden">
+        <!-- Search & Filter Bar -->
+        <div class="p-3.5 border-b border-[#ECEBE5] bg-[#FAF9F6]/70 flex flex-wrap items-center gap-2.5">
+          <div class="relative flex-1 min-w-[240px]">
+            <svg class="w-4 h-4 text-[#828681] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="search-input" type="text" placeholder="Search by product name, SKU, or HSN / SAC..."
+              class="field-input w-full rounded-lg pl-9 pr-12 py-1.5 text-[13px] placeholder-[#8C908A]" />
+            <kbd class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10.5px] font-mono-code text-[#8A8E88] bg-[#F1F1EC] px-1.5 py-0.5 rounded border border-[#E2E1DB]">/</kbd>
+          </div>
+
+          <select id="filter-gst" class="field-input rounded-lg px-2.5 py-1.5 text-[12.5px] text-[#3C403C] cursor-pointer">
+            <option value="all">GST: All slabs</option>
+            <option value="0">GST 0%</option>
+            <option value="5">GST 5%</option>
+            <option value="12">GST 12%</option>
+            <option value="18">GST 18%</option>
+            <option value="28">GST 28%</option>
+          </select>
+
+          <select id="filter-tracking" class="field-input rounded-lg px-2.5 py-1.5 text-[12.5px] text-[#3C403C] cursor-pointer">
+            <option value="all">Tracking: Any</option>
+            <option value="both">Batch + Expiry</option>
+            <option value="batch">Batch only</option>
+            <option value="expiry">Expiry only</option>
+            <option value="none">Untracked</option>
+          </select>
+
+          <select id="filter-status" class="field-input rounded-lg px-2.5 py-1.5 text-[12.5px] text-[#3C403C] cursor-pointer">
+            <option value="active">Status: Active</option>
+            <option value="inactive">Status: Inactive</option>
+            <option value="all">Status: All</option>
+          </select>
+
+          <button id="reset-filters-btn" onclick="resetFilters()" class="hidden px-2.5 py-1.5 rounded-lg text-[12px] font-medium text-[#0F4C3A] hover:bg-[#ECF5F1] transition-colors">
+            Reset
+          </button>
+        </div>
+
+        <!-- Data Table -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-[#ECEBE5] bg-[#FAF9F6] text-[11px] font-medium uppercase tracking-[0.04em] text-[#7A7E78] select-none">
+                <th class="py-2.5 pl-5 pr-3 cursor-pointer hover:text-[#161816]" onclick="toggleSort('name')">
+                  <span class="inline-flex items-center gap-1">Product / SKU <span id="sort-name" class="text-[10px]"></span></span>
+                </th>
+                <th class="py-2.5 px-3">Type</th>
+                <th class="py-2.5 px-3 cursor-pointer hover:text-[#161816]" onclick="toggleSort('hsn')">
+                  <span class="inline-flex items-center gap-1">HSN / SAC <span id="sort-hsn" class="text-[10px]"></span></span>
+                </th>
+                <th class="py-2.5 px-3 text-right cursor-pointer hover:text-[#161816]" onclick="toggleSort('gstPercent')">
+                  <span class="inline-flex items-center justify-end gap-1">GST % <span id="sort-gstPercent" class="text-[10px]"></span></span>
+                </th>
+                <th class="py-2.5 px-3">Unit & Packs</th>
+                <th class="py-2.5 px-3">Tracking</th>
+                <th class="py-2.5 px-3 text-right cursor-pointer hover:text-[#161816]" onclick="toggleSort('stock')">
+                  <span class="inline-flex items-center justify-end gap-1">On-Hand Stock <span id="sort-stock" class="text-[10px]"></span></span>
+                </th>
+                <th class="py-2.5 px-3">Status</th>
+                <th class="py-2.5 pl-3 pr-5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="products-tbody" class="divide-y divide-[#F0EFE9] text-[13px]">
+              <!-- Rendered via JS -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Empty State -->
+        <div id="empty-state" class="hidden py-14 px-6 text-center">
+          <div class="text-[14px] font-medium text-[#161816]">No matching products found</div>
+          <p class="text-[12.5px] text-[#7A7E78] mt-1">Try adjusting your search query or clearing one of the active filters.</p>
+          <button onclick="resetFilters()" class="mt-3 px-3.5 py-1.5 rounded-lg border border-[#D8D7D0] bg-white text-[12.5px] font-medium text-[#161816] hover:bg-[#FAF9F6]">Clear all filters</button>
+        </div>
+
+        <!-- Pagination Footer -->
+        <div id="pagination-footer" class="px-5 py-3 border-t border-[#ECEBE5] bg-[#FAF9F6]/60 flex flex-wrap items-center justify-between gap-3 text-[12.5px]">
+          <div class="flex items-center gap-3 text-[#666A65]">
+            <span id="pagination-summary" class="tabular-nums">Showing 1–8 of 22 products</span>
+            <span class="text-[#D4D3CB]">·</span>
+            <label class="inline-flex items-center gap-1.5">
+              <span>Rows</span>
+              <select id="page-size-select" class="field-input rounded-md px-2 py-0.5 text-[12px] tabular-nums cursor-pointer">
+                <option value="8" selected>8</option>
+                <option value="12">12</option>
+                <option value="25">25</option>
+              </select>
+            </label>
+          </div>
+
+          <div id="pagination-controls" class="flex items-center gap-1">
+            <!-- Rendered via JS -->
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Slide-Over Stock Lots Inspector Drawer -->
+  <div id="lots-drawer" class="drawer-backdrop fixed inset-0 z-50 bg-[#161816]/30 flex justify-end">
+    <div class="drawer-panel w-full max-w-[540px] bg-white h-full border-l border-[#DCDCD5] shadow-2xl flex flex-col">
+      <div class="px-6 py-4 border-b border-[#ECEBE5] flex items-start justify-between gap-4">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span id="drawer-sku" class="text-[11px] font-mono-code px-1.5 py-0.5 rounded bg-[#F1F1EC] text-[#575B56]">SKU</span>
+            <span id="drawer-hsn" class="text-[11px] font-mono-code text-[#757973]">HSN</span>
+          </div>
+          <h3 id="drawer-title" class="text-[15.5px] font-semibold tracking-[-0.015em] text-[#161816] mt-1 truncate">Product Name</h3>
+        </div>
+        <button onclick="closeLotsDrawer()" class="p-1.5 rounded-lg text-[#757973] hover:text-[#161816] hover:bg-[#F2F2EC]">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div id="drawer-body" class="flex-1 overflow-y-auto p-6 space-y-5">
+        <!-- Populated dynamically -->
+      </div>
+
+      <div class="px-6 py-3.5 border-t border-[#ECEBE5] bg-[#FAF9F6] flex items-center justify-between">
+        <button onclick="closeLotsDrawer()" class="px-3.5 py-1.5 rounded-lg border border-[#D8D7D0] bg-white text-[12.5px] font-medium text-[#3F433F] hover:bg-[#F3F3EE]">Close</button>
+        <div class="flex items-center gap-2">
+          <a id="drawer-edit-link" href="#" class="px-3.5 py-1.5 rounded-lg bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-[12.5px] font-medium">Edit Product</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/data.js"></script>
+  <script>
+    const {
+      PRODUCTS, getUnitsForBase, getUnitById,
+      formatINR, formatQty, formatDateShort, isLotExpired, daysUntil,
+      getProductOnHand, getProductSellableQty, renderSidebar,
+      showToast, mountCommandPalette
+    } = window.MRetail;
+
+    document.getElementById('sidebar-root').innerHTML = renderSidebar('products');
+    mountCommandPalette();
+
+    // State
+    let state = {
+      qtab: 'all',
+      search: '',
+      gst: 'all',
+      tracking: 'all',
+      status: 'active',
+      sortBy: 'name',
+      sortDir: 'asc',
+      page: 1,
+      pageSize: 8,
+    };
+
+    // Compute overall inventory cost summary
+    function computeSummaryStats() {
+      let totalLots = 0;
+      let totalVal = 0;
+      PRODUCTS.forEach(p => {
+        if (p.type === 'service') return;
+        p.lots.forEach(l => {
+          if (l.qtyOnHand > 0) {
+            totalLots++;
+            totalVal += l.qtyOnHand * l.unitCost;
+          }
+        });
+      });
+      document.getElementById('stat-lots').textContent = totalLots;
+      document.getElementById('stat-value').textContent = formatINR(totalVal, 0);
+    }
+
+    function hasExpiringOrExpiredLot(p) {
+      if (p.type === 'service') return false;
+      return p.lots.some(l => l.qtyOnHand > 0 && l.expiryDate && (isLotExpired(l.expiryDate) || daysUntil(l.expiryDate) <= 30));
+    }
+
+    function getFilteredProducts() {
+      const q = state.search.trim().toLowerCase();
+      return PRODUCTS.filter(p => {
+        // Quick tab
+        if (state.qtab === 'physical' && p.type !== 'physical') return false;
+        if (state.qtab === 'service' && p.type !== 'service') return false;
+        if (state.qtab === 'expiring' && !hasExpiringOrExpiredLot(p)) return false;
+        if (state.qtab === 'low') {
+          if (p.type === 'service' || !p.isActive) return false;
+          const oh = getProductOnHand(p);
+          if (oh > p.reorderLevel) return false;
+        }
+
+        // Status filter
+        if (state.status === 'active' && !p.isActive) return false;
+        if (state.status === 'inactive' && p.isActive) return false;
+
+        // GST slab
+        if (state.gst !== 'all' && String(p.gstPercent) !== state.gst) return false;
+
+        // Tracking
+        if (state.tracking === 'both' && !(p.trackBatch && p.trackExpiry)) return false;
+        if (state.tracking === 'batch' && !(p.trackBatch && !p.trackExpiry)) return false;
+        if (state.tracking === 'expiry' && !(!p.trackBatch && p.trackExpiry)) return false;
+        if (state.tracking === 'none' && (p.trackBatch || p.trackExpiry)) return false;
+
+        // Search
+        if (q) {
+          const hay = `${p.name} ${p.sku} ${p.hsn} ${p.category}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      }).sort((a, b) => {
+        const dir = state.sortDir === 'asc' ? 1 : -1;
+        if (state.sortBy === 'name') return a.name.localeCompare(b.name) * dir;
+        if (state.sortBy === 'hsn') return a.hsn.localeCompare(b.hsn) * dir;
+        if (state.sortBy === 'gstPercent') return (a.gstPercent - b.gstPercent) * dir;
+        if (state.sortBy === 'stock') {
+          const sa = a.type === 'service' ? -1 : getProductOnHand(a);
+          const sb = b.type === 'service' ? -1 : getProductOnHand(b);
+          return (sa - sb) * dir;
+        }
+        return 0;
+      });
+    }
+
+    function renderTable() {
+      const filtered = getFilteredProducts();
+      const total = filtered.length;
+      const totalPages = Math.max(1, Math.ceil(total / state.pageSize));
+      if (state.page > totalPages) state.page = totalPages;
+
+      const startIdx = (state.page - 1) * state.pageSize;
+      const pageItems = filtered.slice(startIdx, startIdx + state.pageSize);
+
+      document.getElementById('total-count-badge').textContent = `${total} item${total === 1 ? '' : 's'}`;
+
+      const hasFilters = state.search || state.gst !== 'all' || state.tracking !== 'all' || state.status !== 'active' || state.qtab !== 'all';
+      document.getElementById('reset-filters-btn').classList.toggle('hidden', !hasFilters);
+
+      // Update sort indicators
+      ['name', 'hsn', 'gstPercent', 'stock'].forEach(col => {
+        const el = document.getElementById(`sort-${col}`);
+        if (!el) return;
+        el.textContent = state.sortBy === col ? (state.sortDir === 'asc' ? '↑' : '↓') : '';
+      });
+
+      const tbody = document.getElementById('products-tbody');
+      const emptyEl = document.getElementById('empty-state');
+      const pagFooter = document.getElementById('pagination-footer');
+
+      if (!total) {
+        tbody.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        pagFooter.classList.add('hidden');
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      pagFooter.classList.remove('hidden');
+
+      tbody.innerHTML = pageItems.map(p => {
+        const unit = getUnitById(p.unitId);
+        const derivedCount = getUnitsForBase(p.unitId).length - 1;
+        const onHand = getProductOnHand(p);
+        const sellable = getProductSellableQty(p);
+        const activeLots = p.lots.filter(l => l.qtyOnHand > 0);
+        const hasExpired = p.lots.some(l => l.qtyOnHand > 0 && isLotExpired(l.expiryDate));
+        const hasSoon = !hasExpired && p.lots.some(l => l.qtyOnHand > 0 && l.expiryDate && daysUntil(l.expiryDate) <= 30);
+        const isLow = p.type === 'physical' && p.isActive && onHand <= p.reorderLevel;
+
+        const typeBadge = p.type === 'service'
+          ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#EEF2F9] text-[#2E4A7D]">Service</span>`
+          : `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#F1F1EC] text-[#4E524E]">Physical</span>`;
+
+        const trackingBadges = p.type === 'service'
+          ? `<span class="text-[12px] text-[#9A9E98]">—</span>`
+          : (!p.trackBatch && !p.trackExpiry)
+            ? `<span class="text-[12px] text-[#8A8E88]">Auto-FIFO</span>`
+            : `<div class="flex items-center gap-1">
+                ${p.trackBatch ? `<span class="px-1.5 py-0.5 rounded text-[10.5px] font-medium bg-[#F2F2EC] text-[#464A46] border border-[#E2E1DB]">Batch</span>` : ''}
+                ${p.trackExpiry ? `<span class="px-1.5 py-0.5 rounded text-[10.5px] font-medium bg-[#F2F2EC] text-[#464A46] border border-[#E2E1DB]">Expiry</span>` : ''}
+              </div>`;
+
+        let stockCell = `<span class="text-[12px] text-[#9A9E98]">No stock</span>`;
+        if (p.type === 'physical') {
+          const dot = hasExpired
+            ? `<span title="Contains expired lot blocked from sale" class="w-1.5 h-1.5 rounded-full bg-[#D92D20] inline-block"></span>`
+            : hasSoon
+              ? `<span title="Lot expiring within 30 days" class="w-1.5 h-1.5 rounded-full bg-[#D97706] inline-block"></span>`
+              : '';
+          stockCell = `
+            <div class="flex flex-col items-end">
+              <div class="inline-flex items-center gap-1.5 font-medium tabular-nums ${isLow ? 'text-[#B42318]' : 'text-[#161816]'}">
+                ${dot}
+                <span>${formatQty(onHand)} ${unit.code}</span>
+              </div>
+              <button onclick="openLotsDrawer('${p.id}')" class="text-[11px] text-[#0F4C3A] hover:underline mt-0.5">
+                ${activeLots.length} lot${activeLots.length === 1 ? '' : 's'}${sellable !== onHand ? ` (${formatQty(sellable)} sellable)` : ''}
+              </button>
+            </div>
+          `;
+        }
+
+        const statusBadge = p.isActive
+          ? `<span class="inline-flex items-center gap-1.5 text-[12px] text-[#136F48]"><span class="w-1.5 h-1.5 rounded-full bg-[#136F48]"></span>Active</span>`
+          : `<span class="inline-flex items-center gap-1.5 text-[12px] text-[#7A7E78]"><span class="w-1.5 h-1.5 rounded-full bg-[#9CA09A]"></span>Inactive</span>`;
+
+        return `
+          <tr class="hover:bg-[#FAF9F6] transition-colors group">
+            <td class="py-3 pl-5 pr-3">
+              <a href="product-edit.html?id=${p.id}" class="font-medium text-[#161816] group-hover:text-[#0F4C3A] transition-colors block leading-snug">${p.name}</a>
+              <div class="flex items-center gap-2 mt-0.5 text-[11.5px] text-[#7A7E78]">
+                <span class="font-mono-code">${p.sku}</span>
+                <span>·</span>
+                <span>${p.category}</span>
+                ${p.usedOnDocs ? `<span title="Referenced on ${p.docCount} documents (type & base unit locked)" class="text-[#949892]">· ${p.docCount} docs</span>` : ''}
+              </div>
+            </td>
+            <td class="py-3 px-3">${typeBadge}</td>
+            <td class="py-3 px-3 font-mono-code text-[12.5px] text-[#464A46]">${p.hsn}</td>
+            <td class="py-3 px-3 text-right tabular-nums">
+              <span class="px-1.5 py-0.5 rounded bg-[#F5F5F0] text-[#2F332F] font-medium text-[12px]">${p.gstPercent}%</span>
+            </td>
+            <td class="py-3 px-3">
+              <div class="text-[12.5px] text-[#2C302C]">${unit.name}</div>
+              ${p.type === 'physical' && derivedCount > 0 ? `<div class="text-[11px] text-[#828681]">+${derivedCount} derived pack${derivedCount > 1 ? 's' : ''}</div>` : ''}
+            </td>
+            <td class="py-3 px-3">${trackingBadges}</td>
+            <td class="py-3 px-3 text-right">${stockCell}</td>
+            <td class="py-3 px-3">${statusBadge}</td>
+            <td class="py-3 pl-3 pr-5 text-right whitespace-nowrap">
+              <div class="inline-flex items-center gap-1">
+                ${p.type === 'physical' ? `<button onclick="openLotsDrawer('${p.id}')" class="px-2 py-1 rounded-md text-[12px] font-medium text-[#535753] hover:text-[#161816] hover:bg-[#EFEFE9] transition-colors">Lots</button>` : ''}
+                <a href="product-edit.html?id=${p.id}" class="px-2 py-1 rounded-md text-[12px] font-medium text-[#0F4C3A] hover:bg-[#ECF5F1] transition-colors">Edit</a>
+                <button onclick="toggleActive('${p.id}')" title="${p.isActive ? 'Deactivate product (never deleted if used)' : 'Reactivate product'}" class="px-1.5 py-1 rounded-md text-[12px] text-[#7A7E78] hover:text-[#161816] hover:bg-[#EFEFE9] transition-colors">
+                  ${p.isActive ? 'Archive' : 'Restore'}
+                </button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      // Pagination summary & controls
+      const endIdx = Math.min(startIdx + state.pageSize, total);
+      document.getElementById('pagination-summary').textContent =
+        `Showing ${startIdx + 1}–${endIdx} of ${total} products`;
+
+      let pageBtns = '';
+      for (let i = 1; i <= totalPages; i++) {
+        const activeCls = i === state.page
+          ? 'bg-[#161816] text-white border-[#161816]'
+          : 'bg-white text-[#464A46] border-[#DCDCD5] hover:bg-[#F3F3EE]';
+        pageBtns += `<button onclick="goToPage(${i})" class="w-8 h-8 rounded-lg border text-[12.5px] font-medium tabular-nums transition-colors ${activeCls}">${i}</button>`;
+      }
+
+      document.getElementById('pagination-controls').innerHTML = `
+        <button onclick="goToPage(${state.page - 1})" ${state.page === 1 ? 'disabled' : ''}
+          class="px-2.5 h-8 rounded-lg border border-[#DCDCD5] bg-white text-[12.5px] font-medium text-[#3C403C] hover:bg-[#F3F3EE] disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+          Previous
+        </button>
+        ${pageBtns}
+        <button onclick="goToPage(${state.page + 1})" ${state.page === totalPages ? 'disabled' : ''}
+          class="px-2.5 h-8 rounded-lg border border-[#DCDCD5] bg-white text-[12.5px] font-medium text-[#3C403C] hover:bg-[#F3F3EE] disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+          Next
+        </button>
+      `;
+    }
+
+    function goToPage(p) {
+      state.page = Math.max(1, p);
+      renderTable();
+    }
+
+    function toggleSort(col) {
+      if (state.sortBy === col) {
+        state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        state.sortBy = col;
+        state.sortDir = 'asc';
+      }
+      renderTable();
+    }
+
+    function toggleActive(id) {
+      const p = PRODUCTS.find(x => x.id === id);
+      if (!p) return;
+      p.isActive = !p.isActive;
+      renderTable();
+      showToast(p.isActive
+        ? `Restored "${p.name}" to active catalog`
+        : `Archived "${p.name}" (is_active = false; historical docs preserved)`);
+    }
+
+    function resetFilters() {
+      state = { ...state, qtab: 'all', search: '', gst: 'all', tracking: 'all', status: 'active', page: 1 };
+      document.getElementById('search-input').value = '';
+      document.getElementById('filter-gst').value = 'all';
+      document.getElementById('filter-tracking').value = 'all';
+      document.getElementById('filter-status').value = 'active';
+      syncQuickTabs();
+      renderTable();
+    }
+
+    function syncQuickTabs() {
+      document.querySelectorAll('#quick-tabs .qtab').forEach(b => {
+        const active = b.dataset.qtab === state.qtab;
+        b.className = active
+          ? 'qtab active px-3 py-1.5 rounded-lg text-[12.5px] font-medium bg-[#161816] text-white inline-flex items-center gap-1.5'
+          : 'qtab px-3 py-1.5 rounded-lg text-[12.5px] font-medium bg-white border border-[#E2E1DB] text-[#535753] hover:text-[#161816] inline-flex items-center gap-1.5';
+      });
+    }
+
+    // Event bindings
+    document.querySelectorAll('#quick-tabs .qtab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.qtab = btn.dataset.qtab;
+        state.page = 1;
+        syncQuickTabs();
+        renderTable();
+      });
+    });
+
+    document.getElementById('search-input').addEventListener('input', e => {
+      state.search = e.target.value;
+      state.page = 1;
+      renderTable();
+    });
+
+    document.getElementById('filter-gst').addEventListener('change', e => {
+      state.gst = e.target.value;
+      state.page = 1;
+      renderTable();
+    });
+
+    document.getElementById('filter-tracking').addEventListener('change', e => {
+      state.tracking = e.target.value;
+      state.page = 1;
+      renderTable();
+    });
+
+    document.getElementById('filter-status').addEventListener('change', e => {
+      state.status = e.target.value;
+      state.page = 1;
+      renderTable();
+    });
+
+    document.getElementById('page-size-select').addEventListener('change', e => {
+      state.pageSize = Number(e.target.value);
+      state.page = 1;
+      renderTable();
+    });
+
+    // "/" shortcut to focus search
+    document.addEventListener('keydown', e => {
+      if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
+        e.preventDefault();
+        document.getElementById('search-input').focus();
+      } else if (e.key === 'Escape') {
+        closeLotsDrawer();
+      }
+    });
+
+    // Lots Slide-Over Drawer
+    function openLotsDrawer(productId) {
+      const p = PRODUCTS.find(x => x.id === productId);
+      if (!p) return;
+      const unit = getUnitById(p.unitId);
+      const onHand = getProductOnHand(p);
+      const sellable = getProductSellableQty(p);
+      const expiredQty = onHand - sellable;
+
+      document.getElementById('drawer-sku').textContent = p.sku;
+      document.getElementById('drawer-hsn').textContent = `HSN ${p.hsn} · GST ${p.gstPercent}%`;
+      document.getElementById('drawer-title').textContent = p.name;
+      document.getElementById('drawer-edit-link').href = `product-edit.html?id=${p.id}`;
+
+      const sortedLots = [...p.lots].sort((a, b) => {
+        if (a.expiryDate && b.expiryDate) return a.expiryDate.localeCompare(b.expiryDate);
+        if (a.expiryDate) return -1;
+        if (b.expiryDate) return 1;
+        return a.id.localeCompare(b.id);
+      });
+
+      const lotsHtml = sortedLots.map((l, idx) => {
+        const exp = isLotExpired(l.expiryDate);
+        const dLeft = l.expiryDate ? daysUntil(l.expiryDate) : null;
+        let expBadge = `<span class="text-[11px] text-[#7A7E78]">No expiry</span>`;
+        if (exp) {
+          expBadge = `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-[#FEF3F2] text-[#B42318]">Expired · Blocked</span>`;
+        } else if (dLeft !== null && dLeft <= 30) {
+          expBadge = `<span class="px-2 py-0.5 rounded-full text-[10.5px] font-medium bg-[#FEF5E7] text-[#9A5B13]">${dLeft}d left</span>`;
+        } else if (l.expiryDate) {
+          expBadge = `<span class="text-[11.5px] text-[#4E524E]">${formatDateShort(l.expiryDate)}</span>`;
+        }
+
+        return `
+          <div class="p-3.5 rounded-xl border ${exp ? 'border-[#F6C8C4] bg-[#FEF9F9]' : 'border-[#E6E5DF] bg-white'}">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-mono-code text-[12.5px] font-semibold text-[#161816]">${l.batchNo || 'Unbatched Lot'}</span>
+                  ${!exp && idx === 0 && !isLotExpired(sortedLots[0].expiryDate) ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-[#ECF5F1] text-[#0F4C3A] font-medium">Next to allocate</span>` : ''}
+                </div>
+                <div class="text-[11.5px] text-[#7A7E78] mt-0.5">Source: <span class="font-mono-code text-[#4E524E]">${l.source}</span> · HSN ${l.hsn} · GST ${l.gstPercent}%</div>
+              </div>
+              <div class="text-right">
+                <div class="text-[14px] font-semibold tabular-nums ${exp ? 'text-[#B42318] line-through' : 'text-[#161816]'}">${formatQty(l.qtyOnHand)} ${unit.code}</div>
+                <div class="text-[11px] text-[#757973] tabular-nums">Cost ${formatINR(l.unitCost)} / ${unit.name}</div>
+              </div>
+            </div>
+            <div class="mt-2.5 pt-2.5 border-t border-[#F0EFE9] flex items-center justify-between text-[11.5px]">
+              <span class="text-[#757973]">Expiry: ${formatDateShort(l.expiryDate)}</span>
+              ${expBadge}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('drawer-body').innerHTML = `
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="p-3 rounded-lg bg-[#FAF9F6] border border-[#EAE9E3]">
+            <div class="text-[11px] text-[#757973]">On-Hand Total</div>
+            <div class="text-[17px] font-semibold tabular-nums text-[#161816] mt-0.5">${formatQty(onHand)} <span class="text-[12px] font-normal text-[#757973]">${unit.code}</span></div>
+          </div>
+          <div class="p-3 rounded-lg bg-[#FAF9F6] border border-[#EAE9E3]">
+            <div class="text-[11px] text-[#757973]">Sellable Today</div>
+            <div class="text-[17px] font-semibold tabular-nums text-[#136F48] mt-0.5">${formatQty(sellable)} <span class="text-[12px] font-normal text-[#757973]">${unit.code}</span></div>
+          </div>
+          <div class="p-3 rounded-lg bg-[#FAF9F6] border border-[#EAE9E3]">
+            <div class="text-[11px] text-[#757973]">Expired Blocked</div>
+            <div class="text-[17px] font-semibold tabular-nums ${expiredQty > 0 ? 'text-[#B42318]' : 'text-[#828681]'} mt-0.5">${formatQty(expiredQty)} <span class="text-[12px] font-normal text-[#757973]">${unit.code}</span></div>
+          </div>
+        </div>
+
+        <div class="text-[12px] text-[#5B5F5A] bg-[#F5F5F0] px-3.5 py-2.5 rounded-lg border border-[#E5E4DE]">
+          <strong class="text-[#161816] font-medium">Allocation Rule:</strong>
+          ${p.trackBatch
+            ? 'Batch-tracked product — cashier picks lot on Sale POS (nearest non-expired lot suggested).'
+            : 'Non-batch product — system auto-allocates by nearest expiry, then oldest lot. Lots are never merged.'}
+        </div>
+
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h4 class="text-[12px] font-semibold uppercase tracking-[0.04em] text-[#757973]">Stock Lots (${sortedLots.length})</h4>
+            <span class="text-[11.5px] text-[#7A7E78]">Stored in base unit (${unit.name})</span>
+          </div>
+          ${lotsHtml || `<div class="text-[13px] text-[#828681] py-6 text-center">No stock lots recorded yet.</div>`}
+        </div>
+      `;
+
+      document.getElementById('lots-drawer').classList.add('open');
+    }
+
+    function closeLotsDrawer() {
+      document.getElementById('lots-drawer').classList.remove('open');
+    }
+
+    document.getElementById('lots-drawer').addEventListener('click', e => {
+      if (e.target.id === 'lots-drawer') closeLotsDrawer();
+    });
+
+    // Check if ?inspect=p-x was passed from Dashboard alert
+    const params = new URLSearchParams(window.location.search);
+    computeSummaryStats();
+    renderTable();
+    if (params.get('inspect')) {
+      setTimeout(() => openLotsDrawer(params.get('inspect')), 120);
+    }
+  </script>
+</body>
+</html>

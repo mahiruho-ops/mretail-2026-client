@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Edit Product — mretail</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="assets/app.css" />
+</head>
+<body class="bg-[#F7F7F4] text-[#161816] min-h-screen flex">
+
+  <!-- Shared Sidebar -->
+  <div id="sidebar-root"></div>
+
+  <!-- Main Content -->
+  <main class="flex-1 min-w-0 flex flex-col">
+    <!-- Sticky Header -->
+    <header class="bg-[#F7F7F4]/90 backdrop-blur-sm border-b border-[#E5E4DE] sticky top-0 z-20">
+      <div class="max-w-[1220px] mx-auto px-7 h-[60px] flex items-center justify-between gap-4">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <a href="products.html" class="text-[13px] font-medium text-[#6B6F6A] hover:text-[#161816] inline-flex items-center gap-1 transition-colors">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+            <span>Products</span>
+          </a>
+          <span class="text-[#D4D3CB]">/</span>
+          <h1 id="page-title" class="text-[15.5px] font-semibold tracking-[-0.02em] text-[#161816] truncate">Edit Product</h1>
+          <span id="header-sku-pill" class="hidden sm:inline-block text-[11px] font-mono-code px-2 py-0.5 rounded bg-[#EAE9E3] text-[#4E524E]">—</span>
+          <span id="dirty-indicator" class="hidden text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#FEF5E7] text-[#9A5B13]">Unsaved changes</span>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <a href="products.html" class="px-3.5 py-1.5 rounded-lg border border-[#D8D7D0] bg-white hover:bg-[#FAF9F6] text-[12.5px] font-medium text-[#3C403C] whitespace-nowrap transition-colors">Cancel</a>
+          <button id="save-btn" onclick="saveProduct()" class="px-4 py-1.5 rounded-lg bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-[12.5px] font-medium whitespace-nowrap transition-colors inline-flex items-center gap-1.5">
+            <span>Save Changes</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="max-w-[1220px] w-full mx-auto px-7 py-6 space-y-5">
+
+      <!-- Contextual State Banner (Used on Documents vs Unused) + Interactive Reviewer Toggle -->
+      <div id="lock-state-banner" class="ledger-card rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 bg-[#FAF9F6]">
+        <div class="flex items-start gap-2.5 min-w-0">
+          <svg id="banner-icon" class="w-4 h-4 text-[#757973] shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+          <div class="text-[12.5px] text-[#4E524E] leading-relaxed" id="banner-text">
+            This product is referenced on <strong class="text-[#161816] font-medium">19 documents</strong>. Product type and base unit are locked, and batch/expiry tracking cannot be turned on.
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="text-[11px] text-[#828681] uppercase tracking-[0.04em] font-medium">Preview mode:</span>
+          <div class="seg-track rounded-lg flex items-center text-[11.5px] font-medium">
+            <button id="sim-used-btn" onclick="setSimulatedUsage(true)" class="seg-btn active px-2.5 py-1 rounded-md text-[#161816]">Used on Docs</button>
+            <button id="sim-unused-btn" onclick="setSimulatedUsage(false)" class="seg-btn px-2.5 py-1 rounded-md text-[#626661]">Unused / New</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Two-Column Editorial Form + Sticky Context Rail -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+        <!-- Main Form Column (8 cols) -->
+        <form id="product-form" class="lg:col-span-8 space-y-5" onsubmit="event.preventDefault(); saveProduct();">
+
+          <!-- Section 1: Identity & Classification -->
+          <section class="ledger-card rounded-xl p-5 space-y-4">
+            <div class="flex items-center justify-between border-b border-[#F0EFE9] pb-3">
+              <div>
+                <h2 class="text-[14px] font-semibold tracking-[-0.01em] text-[#161816]">Identity & Classification</h2>
+                <p class="text-[12px] text-[#757973] mt-0.5">Core catalog details printed on sale invoices and purchase bills.</p>
+              </div>
+            </div>
+
+            <!-- Product Type Cards -->
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="text-[12.5px] font-medium text-[#2F332F]">Product Type</label>
+                <span id="type-lock-note" class="hidden inline-flex items-center gap-1 text-[11px] text-[#7A7E78]">
+                  <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  Locked after document use
+                </span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="type-selector">
+                <button type="button" data-type="physical" onclick="selectType('physical')"
+                  class="type-card text-left p-3.5 rounded-xl border transition-all">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[13px] font-semibold text-[#161816]">Physical Goods</span>
+                    <span class="type-radio w-4 h-4 rounded-full border flex items-center justify-center"></span>
+                  </div>
+                  <p class="text-[11.5px] text-[#6B6F6A] mt-1">Tracked in stock lots with base & derived units, optional batch and expiry.</p>
+                </button>
+                <button type="button" data-type="service" onclick="selectType('service')"
+                  class="type-card text-left p-3.5 rounded-xl border transition-all">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[13px] font-semibold text-[#161816]">Service</span>
+                    <span class="type-radio w-4 h-4 rounded-full border flex items-center justify-center"></span>
+                  </div>
+                  <p class="text-[11.5px] text-[#6B6F6A] mt-1">No stock, no batch, no expiry. Uses SAC code and default GST %.</p>
+                </button>
+              </div>
+            </div>
+
+            <!-- Name & SKU -->
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-4">
+              <div class="sm:col-span-8">
+                <label for="f-name" class="block text-[12.5px] font-medium text-[#2F332F] mb-1.5">Product Name <span class="text-[#B42318]">*</span></label>
+                <input id="f-name" type="text" required placeholder="e.g. Amul Pure Ghee 1L Tin"
+                  class="field-input w-full rounded-lg px-3 py-2 text-[13.5px]" />
+              </div>
+              <div class="sm:col-span-4">
+                <label for="f-sku" class="block text-[12.5px] font-medium text-[#2F332F] mb-1.5">SKU <span class="text-[#B42318]">*</span></label>
+                <input id="f-sku" type="text" required placeholder="AML-GH-1L"
+                  class="field-input w-full rounded-lg px-3 py-2 text-[13px] font-mono-code uppercase" />
+                <p class="text-[11px] text-[#828681] mt-1">Unique within this shop</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- Section 2: Tax & Compliance -->
+          <section class="ledger-card rounded-xl p-5 space-y-4">
+            <div class="border-b border-[#F0EFE9] pb-3">
+              <h2 class="text-[14px] font-semibold tracking-[-0.01em] text-[#161816]">GST & Classification Code</h2>
+              <p class="text-[12px] text-[#757973] mt-0.5">Default tax metadata copied onto opening stock, purchases, and service lines.</p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
+              <div class="sm:col-span-5">
+                <label id="hsn-label" for="f-hsn" class="block text-[12.5px] font-medium text-[#2F332F] mb-1.5">Default HSN Code <span class="text-[#B42318]">*</span></label>
+                <input id="f-hsn" type="text" maxlength="8" inputmode="numeric" placeholder="04059020"
+                  class="field-input w-full rounded-lg px-3 py-2 text-[13.5px] font-mono-code tracking-wide" />
+                <p id="hsn-help" class="text-[11.5px] text-[#757973] mt-1">Required: 4, 6, or 8 numeric digits.</p>
+                <p id="hsn-error" class="hidden text-[11.5px] text-[#B42318] mt-1 font-medium">Enter a valid 4, 6, or 8 digit HSN/SAC code.</p>
+              </div>
+
+              <div class="sm:col-span-7">
+                <label class="block text-[12.5px] font-medium text-[#2F332F] mb-1.5">Default GST Slab <span class="text-[#B42318]">*</span></label>
+                <div class="grid grid-cols-5 gap-2" id="gst-slab-group">
+                  <!-- Rendered via JS -->
+                </div>
+                <p class="text-[11.5px] text-[#757973] mt-1.5">Physical sales inherit GST % from the sold lot (overridable per line).</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- Section 3: Units & Packaging (Physical Only) -->
+          <section id="units-section" class="ledger-card rounded-xl p-5 space-y-4">
+            <div class="flex items-start justify-between gap-3 border-b border-[#F0EFE9] pb-3">
+              <div>
+                <h2 class="text-[14px] font-semibold tracking-[-0.01em] text-[#161816]">Base Unit & Derived Packs</h2>
+                <p class="text-[12px] text-[#757973] mt-0.5">Stock is always stored in the base unit. Document lines move stock by <span class="font-mono-code text-[#4E524E]">qty × factor</span>.</p>
+              </div>
+              <span id="unit-lock-note" class="hidden shrink-0 inline-flex items-center gap-1 text-[11px] text-[#7A7E78] bg-[#F3F3EE] px-2 py-1 rounded-md">
+                <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                Base unit locked
+              </span>
+            </div>
+
+            <div>
+              <label class="block text-[12.5px] font-medium text-[#2F332F] mb-1.5">Base Unit</label>
+              <div class="grid grid-cols-3 gap-2.5" id="base-unit-group">
+                <!-- Rendered via JS -->
+              </div>
+            </div>
+
+            <!-- Derived Units Available for this Base Unit -->
+            <div class="pt-1">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-[12px] font-medium text-[#4E524E]">Available Derived Pack Units (<span id="derived-base-name">ltr</span>)</span>
+                <button type="button" onclick="toggleAddUnitRow()" class="text-[12px] font-medium text-[#0F4C3A] hover:underline">+ New pack unit</button>
+              </div>
+
+              <!-- Quick Inline Add Derived Unit -->
+              <div id="add-unit-form" class="hidden mb-3 p-3 rounded-lg bg-[#FAF9F6] border border-[#E2E1DB] grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                <div class="sm:col-span-5">
+                  <label class="block text-[11px] font-medium text-[#575B56] mb-1">Pack Name</label>
+                  <input id="new-unit-name" type="text" placeholder="e.g. 12 ltr carton" class="field-input w-full rounded-md px-2.5 py-1.5 text-[12.5px]" />
+                </div>
+                <div class="sm:col-span-3">
+                  <label class="block text-[11px] font-medium text-[#575B56] mb-1">Print Code</label>
+                  <input id="new-unit-code" type="text" placeholder="CTN12" class="field-input w-full rounded-md px-2.5 py-1.5 text-[12px] font-mono-code uppercase" />
+                </div>
+                <div class="sm:col-span-2">
+                  <label class="block text-[11px] font-medium text-[#575B56] mb-1">Factor</label>
+                  <input id="new-unit-factor" type="number" step="0.001" placeholder="12" class="field-input w-full rounded-md px-2.5 py-1.5 text-[12.5px] tabular-nums" />
+                </div>
+                <div class="sm:col-span-2 flex gap-1.5">
+                  <button type="button" onclick="addDerivedUnit()" class="w-full py-1.5 rounded-md bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-[12px] font-medium">Add</button>
+                </div>
+              </div>
+
+              <div class="rounded-lg border border-[#ECEBE5] overflow-hidden">
+                <table class="w-full text-left border-collapse text-[12.5px]">
+                  <thead>
+                    <tr class="bg-[#FAF9F6] border-b border-[#ECEBE5] text-[11px] font-medium uppercase tracking-[0.04em] text-[#7A7E78]">
+                      <th class="py-2 px-3">Unit Name</th>
+                      <th class="py-2 px-3">Code</th>
+                      <th class="py-2 px-3 text-right">Conversion Factor</th>
+                      <th class="py-2 px-3 text-right">Scope</th>
+                    </tr>
+                  </thead>
+                  <tbody id="derived-units-tbody" class="divide-y divide-[#F0EFE9]">
+                    <!-- Rendered via JS -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- Section 4: Lot, Batch & Expiry Tracking (Physical Only) -->
+          <section id="tracking-section" class="ledger-card rounded-xl p-5 space-y-4">
+            <div class="border-b border-[#F0EFE9] pb-3">
+              <h2 class="text-[14px] font-semibold tracking-[-0.01em] text-[#161816]">Inventory & Lot Tracking</h2>
+              <p class="text-[12px] text-[#757973] mt-0.5">Batch and expiry flags are independent. Lots are never merged when cost, GST %, or expiry differ.</p>
+            </div>
+
+            <div class="space-y-3">
+              <!-- Track Batch Toggle -->
+              <div id="batch-row" class="p-3.5 rounded-xl border border-[#ECEBE5] bg-[#FAF9F6]/50 flex items-start justify-between gap-4">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="text-[13px] font-medium text-[#161816]">Track Batch Number</span>
+                    <span id="batch-lock-tag" class="hidden text-[10.5px] px-1.5 py-0.5 rounded bg-[#EFEFE9] text-[#6B6F6A]">Cannot turn on</span>
+                  </div>
+                  <p class="text-[12px] text-[#6B6F6A] mt-0.5">Requires batch number on opening stock & purchases. On Sales POS, cashier picks the lot (nearest expiry suggested).</p>
+                  <p id="batch-warn-off" class="hidden text-[11.5px] text-[#9A5B13] mt-1.5">Note: Turning this off switches future sales to auto-FIFO allocation. Because this product is on documents, it cannot be turned back on once saved.</p>
+                </div>
+                <button type="button" id="toggle-batch" onclick="toggleFlag('trackBatch')" role="switch" aria-checked="true"
+                  class="relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors focus:outline-none mt-0.5">
+                  <span class="pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform"></span>
+                </button>
+              </div>
+
+              <!-- Track Expiry Toggle -->
+              <div id="expiry-row" class="p-3.5 rounded-xl border border-[#ECEBE5] bg-[#FAF9F6]/50 flex items-start justify-between gap-4">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="text-[13px] font-medium text-[#161816]">Track Expiry Date</span>
+                    <span id="expiry-lock-tag" class="hidden text-[10.5px] px-1.5 py-0.5 rounded bg-[#EFEFE9] text-[#6B6F6A]">Cannot turn on</span>
+                  </div>
+                  <p class="text-[12px] text-[#6B6F6A] mt-0.5">Requires expiry date on purchases & opening stock. Lots expiring before the invoice date are automatically blocked from sale.</p>
+                  <p id="expiry-warn-off" class="hidden text-[11.5px] text-[#9A5B13] mt-1.5">Note: Turning expiry tracking off cannot be undone once saved on a used product.</p>
+                </div>
+                <button type="button" id="toggle-expiry" onclick="toggleFlag('trackExpiry')" role="switch" aria-checked="true"
+                  class="relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors focus:outline-none mt-0.5">
+                  <span class="pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform"></span>
+                </button>
+              </div>
+            </div>
+          </section>
+
+        </form>
+
+        <!-- Sticky Right Context Rail (4 cols) -->
+        <aside class="lg:col-span-4 space-y-4 lg:sticky lg:top-[84px]">
+
+          <!-- Live Behavioral Rules Preview -->
+          <div class="ledger-card rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-[13px] font-semibold text-[#161816]">Document Behaviour Preview</h3>
+              <span class="text-[10.5px] font-mono-code text-[#0F4C3A] bg-[#ECF5F1] px-1.5 py-0.5 rounded">Live</span>
+            </div>
+            <dl id="behaviour-preview" class="space-y-2.5 text-[12px]">
+              <!-- Rendered dynamically -->
+            </dl>
+          </div>
+
+          <!-- Active Stock Lots Mini-Ledger -->
+          <div id="rail-lots-card" class="ledger-card rounded-xl overflow-hidden">
+            <div class="px-4 py-3 border-b border-[#ECEBE5] flex items-center justify-between">
+              <h3 class="text-[13px] font-semibold text-[#161816]">Stock Lots</h3>
+              <span id="rail-stock-total" class="text-[12px] font-semibold tabular-nums text-[#0F4C3A]">—</span>
+            </div>
+            <div id="rail-lots-list" class="divide-y divide-[#F0EFE9] max-h-[260px] overflow-y-auto">
+              <!-- Rendered dynamically -->
+            </div>
+          </div>
+
+          <!-- Lifecycle & Status -->
+          <div class="ledger-card rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-[13px] font-semibold text-[#161816]">Catalog Status</h3>
+                <p id="status-sub" class="text-[11.5px] text-[#757973] mt-0.5">Visible in POS & Purchase search</p>
+              </div>
+              <button type="button" id="toggle-active" onclick="toggleActiveFlag()" role="switch" aria-checked="true"
+                class="relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors focus:outline-none">
+                <span class="pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform"></span>
+              </button>
+            </div>
+            <div class="pt-2.5 border-t border-[#F0EFE9] text-[11.5px] text-[#7A7E78] space-y-1">
+              <div class="flex justify-between"><span>Used on documents</span><span id="meta-docs" class="font-mono-code text-[#3C403C]">—</span></div>
+              <div class="flex justify-between"><span>Deletion policy</span><span class="text-[#3C403C]">Deactivate only</span></div>
+            </div>
+          </div>
+
+        </aside>
+      </div>
+
+    </div>
+  </main>
+
+  <script src="assets/data.js"></script>
+  <script>
+    const {
+      PRODUCTS, BASE_UNITS, DERIVED_UNITS, getUnitsForBase, getUnitById,
+      formatINR, formatQty, formatDateShort, isLotExpired, getProductOnHand,
+      renderSidebar, showToast, mountCommandPalette
+    } = window.MRetail;
+
+    document.getElementById('sidebar-root').innerHTML = renderSidebar('product-edit');
+    mountCommandPalette();
+
+    const params = new URLSearchParams(window.location.search);
+    const isNewMode = params.get('mode') === 'new';
+    const prodId = params.get('id') || 'p-1';
+    const sourceProduct = isNewMode ? null : (PRODUCTS.find(p => p.id === prodId) || PRODUCTS[0]);
+
+    // Editable draft model
+    let form = sourceProduct ? {
+      id: sourceProduct.id,
+      name: sourceProduct.name,
+      sku: sourceProduct.sku,
+      type: sourceProduct.type,
+      unitId: sourceProduct.unitId,
+      hsn: sourceProduct.hsn,
+      gstPercent: sourceProduct.gstPercent,
+      trackBatch: sourceProduct.trackBatch,
+      trackExpiry: sourceProduct.trackExpiry,
+      initialTrackBatch: sourceProduct.trackBatch,
+      initialTrackExpiry: sourceProduct.trackExpiry,
+      isActive: sourceProduct.isActive,
+      usedOnDocs: sourceProduct.usedOnDocs,
+      docCount: sourceProduct.docCount,
+      purchaseCount: sourceProduct.purchaseCount,
+      saleCount: sourceProduct.saleCount,
+      lots: sourceProduct.lots,
+    } : {
+      id: 'new',
+      name: '',
+      sku: '',
+      type: 'physical',
+      unitId: 'u-piece',
+      hsn: '',
+      gstPercent: 18,
+      trackBatch: false,
+      trackExpiry: false,
+      initialTrackBatch: false,
+      initialTrackExpiry: false,
+      isActive: true,
+      usedOnDocs: false,
+      docCount: 0,
+      purchaseCount: 0,
+      saleCount: 0,
+      lots: [],
+    };
+
+    let isDirty = false;
+    const GST_SLABS = [0, 5, 12, 18, 28];
+
+    function markDirty() {
+      isDirty = true;
+      document.getElementById('dirty-indicator').classList.remove('hidden');
+    }
+
+    function setSimulatedUsage(used) {
+      form.usedOnDocs = used;
+      if (used) {
+        form.docCount = Math.max(form.docCount || 14, 14);
+        // Set initial flags so reviewer can see one ON (can turn off) and test locking
+        form.initialTrackBatch = form.trackBatch;
+        form.initialTrackExpiry = form.trackExpiry;
+      }
+      document.getElementById('sim-used-btn').className = used
+        ? 'seg-btn active px-2.5 py-1 rounded-md text-[#161816]'
+        : 'seg-btn px-2.5 py-1 rounded-md text-[#626661]';
+      document.getElementById('sim-unused-btn').className = !used
+        ? 'seg-btn active px-2.5 py-1 rounded-md text-[#161816]'
+        : 'seg-btn px-2.5 py-1 rounded-md text-[#626661]';
+      renderAll();
+    }
+
+    function selectType(type) {
+      if (form.usedOnDocs) {
+        showToast('Product type is locked once referenced on a document', 'warn');
+        return;
+      }
+      form.type = type;
+      if (type === 'service') {
+        form.trackBatch = false;
+        form.trackExpiry = false;
+      }
+      markDirty();
+      renderAll();
+    }
+
+    function selectGst(slab) {
+      form.gstPercent = slab;
+      markDirty();
+      renderGstSlabs();
+      renderBehaviourPreview();
+    }
+
+    function selectBaseUnit(unitId) {
+      if (form.usedOnDocs) {
+        showToast('Base unit is locked once referenced on a document', 'warn');
+        return;
+      }
+      form.unitId = unitId;
+      markDirty();
+      renderUnits();
+      renderBehaviourPreview();
+    }
+
+    function toggleFlag(key) {
+      const initialKey = key === 'trackBatch' ? 'initialTrackBatch' : 'initialTrackExpiry';
+      const currentlyOn = form[key];
+      // Rule from v1-requirements.md: Once used on a document, batch or expiry tracking cannot be turned ON. It CAN be turned OFF.
+      if (form.usedOnDocs && !currentlyOn && !form[initialKey]) {
+        showToast('Batch or expiry tracking cannot be turned on after document use', 'warn');
+        return;
+      }
+      form[key] = !currentlyOn;
+      markDirty();
+      renderTracking();
+      renderBehaviourPreview();
+    }
+
+    function toggleActiveFlag() {
+      form.isActive = !form.isActive;
+      markDirty();
+      renderStatus();
+    }
+
+    function validateHsn(val) {
+      return /^(\d{4}|\d{6}|\d{8})$/.test(val.trim());
+    }
+
+    function renderAll() {
+      // Header
+      document.getElementById('page-title').textContent = isNewMode ? 'New Product' : (form.name || 'Edit Product');
+      const skuPill = document.getElementById('header-sku-pill');
+      if (form.sku) {
+        skuPill.textContent = form.sku.toUpperCase();
+        skuPill.classList.remove('hidden');
+      } else {
+        skuPill.classList.add('hidden');
+      }
+      document.getElementById('save-btn').querySelector('span').textContent = isNewMode ? 'Create Product' : 'Save Changes';
+
+      // Sync reviewer toggle buttons
+      document.getElementById('sim-used-btn').className = form.usedOnDocs
+        ? 'seg-btn active px-2.5 py-1 rounded-md text-[#161816]'
+        : 'seg-btn px-2.5 py-1 rounded-md text-[#626661]';
+      document.getElementById('sim-unused-btn').className = !form.usedOnDocs
+        ? 'seg-btn active px-2.5 py-1 rounded-md text-[#161816]'
+        : 'seg-btn px-2.5 py-1 rounded-md text-[#626661]';
+
+      // Banner text
+      document.getElementById('banner-text').innerHTML = form.usedOnDocs
+        ? `Referenced on <strong class="text-[#161816] font-medium">${form.docCount} documents</strong> (${form.purchaseCount} purchases, ${form.saleCount} sales). Type and base unit are fixed, and batch/expiry tracking cannot be turned on.`
+        : `<strong class="text-[#161816] font-medium">Unused product</strong> — not yet on any opening stock, purchase, or sale line. All classification, unit, and tracking fields are editable.`;
+
+      // Inputs
+      document.getElementById('f-name').value = form.name;
+      document.getElementById('f-sku').value = form.sku;
+      document.getElementById('f-hsn').value = form.hsn;
+      document.getElementById('hsn-label').innerHTML = form.type === 'service'
+        ? `Default SAC Code <span class="text-[#B42318]">*</span>`
+        : `Default HSN Code <span class="text-[#B42318]">*</span>`;
+
+      // Type cards
+      document.getElementById('type-lock-note').classList.toggle('hidden', !form.usedOnDocs);
+      document.querySelectorAll('#type-selector .type-card').forEach(btn => {
+        const isSel = btn.dataset.type === form.type;
+        const locked = form.usedOnDocs;
+        btn.className = `type-card text-left p-3.5 rounded-xl border transition-all ${
+          isSel
+            ? 'border-[#0F4C3A] bg-[#ECF5F1]/60'
+            : locked
+              ? 'border-[#ECEBE5] bg-[#F5F5F1] opacity-55 cursor-not-allowed'
+              : 'border-[#E2E1DB] bg-white hover:border-[#C5C4BC]'
+        } ${locked ? 'cursor-not-allowed' : 'cursor-pointer'}`;
+        const radio = btn.querySelector('.type-radio');
+        radio.className = `type-radio w-4 h-4 rounded-full border flex items-center justify-center ${
+          isSel ? 'border-[#0F4C3A] bg-[#0F4C3A]' : 'border-[#C7C6BE] bg-white'
+        }`;
+        radio.innerHTML = isSel ? `<span class="w-1.5 h-1.5 rounded-full bg-white"></span>` : '';
+      });
+
+      // Physical vs Service visibility
+      const isPhysical = form.type === 'physical';
+      document.getElementById('units-section').classList.toggle('hidden', !isPhysical);
+      document.getElementById('tracking-section').classList.toggle('hidden', !isPhysical);
+      document.getElementById('rail-lots-card').classList.toggle('hidden', !isPhysical);
+
+      renderGstSlabs();
+      renderUnits();
+      renderTracking();
+      renderBehaviourPreview();
+      renderRailLots();
+      renderStatus();
+    }
+
+    function renderGstSlabs() {
+      document.getElementById('gst-slab-group').innerHTML = GST_SLABS.map(s => {
+        const active = Number(form.gstPercent) === s;
+        return `
+          <button type="button" onclick="selectGst(${s})"
+            class="py-2 rounded-lg border text-[13px] font-medium tabular-nums transition-colors ${
+              active
+                ? 'border-[#0F4C3A] bg-[#0F4C3A] text-white'
+                : 'border-[#DCDCD5] bg-white text-[#3C403C] hover:bg-[#FAF9F6] hover:border-[#B9B8AF]'
+            }">${s}%</button>
+        `;
+      }).join('');
+    }
+
+    function renderUnits() {
+      document.getElementById('unit-lock-note').classList.toggle('hidden', !form.usedOnDocs);
+      document.getElementById('base-unit-group').innerHTML = BASE_UNITS.map(u => {
+        const active = form.unitId === u.id;
+        const locked = form.usedOnDocs;
+        return `
+          <button type="button" onclick="selectBaseUnit('${u.id}')"
+            class="px-3.5 py-2.5 rounded-lg border text-left transition-all ${
+              active
+                ? 'border-[#0F4C3A] bg-[#ECF5F1]/60 text-[#161816]'
+                : locked
+                  ? 'border-[#ECEBE5] bg-[#F5F5F1] text-[#8A8E88] opacity-60 cursor-not-allowed'
+                  : 'border-[#DCDCD5] bg-white text-[#3C403C] hover:border-[#B9B8AF]'
+            }">
+            <div class="flex items-center justify-between">
+              <span class="text-[13px] font-semibold capitalize">${u.name}</span>
+              <span class="text-[11px] font-mono-code text-[#6B6F6A]">${u.code}</span>
+            </div>
+            <div class="text-[11px] text-[#7A7E78] mt-0.5">Factor 1 (Base)</div>
+          </button>
+        `;
+      }).join('');
+
+      const baseUnit = getUnitById(form.unitId);
+      document.getElementById('derived-base-name').textContent = baseUnit.name;
+      const units = getUnitsForBase(form.unitId);
+      document.getElementById('derived-units-tbody').innerHTML = units.map(u => `
+        <tr class="bg-white">
+          <td class="py-2 px-3 font-medium text-[#161816]">${u.name}</td>
+          <td class="py-2 px-3 font-mono-code text-[12px] text-[#575B56]">${u.code}</td>
+          <td class="py-2 px-3 text-right tabular-nums text-[#2F332F]">1 ${u.code} = ${u.factor} ${baseUnit.code}</td>
+          <td class="py-2 px-3 text-right">
+            <span class="text-[11px] px-1.5 py-0.5 rounded ${u.baseUnitId ? 'bg-[#F1F1EC] text-[#575B56]' : 'bg-[#ECF5F1] text-[#0F4C3A] font-medium'}">${u.baseUnitId ? 'Derived' : 'Base'}</span>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function renderSwitch(elId, on, locked) {
+      const el = document.getElementById(elId);
+      el.setAttribute('aria-checked', String(on));
+      el.className = `relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors focus:outline-none mt-0.5 ${
+        locked ? 'bg-[#DCDCD5] cursor-not-allowed opacity-60' : on ? 'bg-[#0F4C3A] cursor-pointer' : 'bg-[#CFD0CA] cursor-pointer'
+      }`;
+      const knob = el.querySelector('span');
+      knob.className = `pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform ${
+        on ? 'translate-x-4' : 'translate-x-0'
+      }`;
+    }
+
+    function renderTracking() {
+      const batchLocked = form.usedOnDocs && !form.trackBatch && !form.initialTrackBatch;
+      const expiryLocked = form.usedOnDocs && !form.trackExpiry && !form.initialTrackExpiry;
+
+      renderSwitch('toggle-batch', form.trackBatch, batchLocked);
+      renderSwitch('toggle-expiry', form.trackExpiry, expiryLocked);
+
+      document.getElementById('batch-lock-tag').classList.toggle('hidden', !batchLocked);
+      document.getElementById('expiry-lock-tag').classList.toggle('hidden', !expiryLocked);
+
+      document.getElementById('batch-warn-off').classList.toggle('hidden', !(form.usedOnDocs && form.initialTrackBatch && !form.trackBatch));
+      document.getElementById('expiry-warn-off').classList.toggle('hidden', !(form.usedOnDocs && form.initialTrackExpiry && !form.trackExpiry));
+    }
+
+    function renderBehaviourPreview() {
+      const unit = getUnitById(form.unitId);
+      const rows = form.type === 'service'
+        ? [
+            ['Stock Ledger', 'No lots, no stock movement'],
+            ['Sale POS Tax', `Product default (${form.gstPercent}%), overridable`],
+            ['Code Type', `SAC ${form.hsn || '—'} (required 4/6/8 digits)`],
+            ['Purchase Bills', 'Services are sales-only in v1'],
+          ]
+        : [
+            ['Stock Unit', `Stored in ${unit.name} (${unit.code}); packs convert automatically`],
+            ['Sale Allocation', form.trackBatch ? 'Cashier picks lot (nearest expiry suggested)' : 'Auto-FIFO by nearest expiry, then oldest lot'],
+            ['Purchase Input', `${form.trackBatch ? 'Batch required' : 'Batch optional'} · ${form.trackExpiry ? 'Expiry required' : 'Expiry optional'}`],
+            ['Expiry Guard', form.trackExpiry ? 'Expired lots blocked on POS & post' : 'No expiry date required on lots'],
+            ['Sale GST Source', `Copied from lot (default ${form.gstPercent}%), overridable`],
+          ];
+
+      document.getElementById('behaviour-preview').innerHTML = rows.map(([k, v]) => `
+        <div class="flex flex-col gap-0.5 pb-2 border-b border-[#F2F1EC] last:border-0 last:pb-0">
+          <dt class="text-[11px] font-medium uppercase tracking-[0.04em] text-[#828681]">${k}</dt>
+          <dd class="text-[12.5px] text-[#2C302C] leading-snug">${v}</dd>
+        </div>
+      `).join('');
+    }
+
+    function renderRailLots() {
+      const unit = getUnitById(form.unitId);
+      const total = form.lots.reduce((s, l) => s + l.qtyOnHand, 0);
+      document.getElementById('rail-stock-total').textContent = `${formatQty(total)} ${unit.code}`;
+
+      if (!form.lots.length) {
+        document.getElementById('rail-lots-list').innerHTML =
+          `<div class="p-4 text-[12px] text-[#828681] text-center">No stock lots yet. Add via Opening Stock or Purchase Bill.</div>`;
+        return;
+      }
+
+      document.getElementById('rail-lots-list').innerHTML = form.lots.map(l => {
+        const exp = isLotExpired(l.expiryDate);
+        return `
+          <div class="px-4 py-2.5 flex items-center justify-between gap-2 ${exp ? 'bg-[#FEF9F9]' : ''}">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="font-mono-code text-[12px] font-medium text-[#161816] truncate">${l.batchNo || 'Unbatched'}</span>
+                ${exp ? `<span class="text-[10px] px-1.5 py-0.2 rounded bg-[#FEF3F2] text-[#B42318] font-medium">Expired</span>` : ''}
+              </div>
+              <div class="text-[11px] text-[#7A7E78] mt-0.5">Exp: ${formatDateShort(l.expiryDate)} · Cost ${formatINR(l.unitCost)}</div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-[12.5px] font-semibold tabular-nums ${exp ? 'text-[#B42318] line-through' : 'text-[#161816]'}">${formatQty(l.qtyOnHand)} ${unit.code}</div>
+              <div class="text-[10.5px] text-[#828681] font-mono-code">GST ${l.gstPercent}%</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderStatus() {
+      renderSwitch('toggle-active', form.isActive, false);
+      document.getElementById('status-sub').textContent = form.isActive
+        ? 'Visible in POS & Purchase search'
+        : 'Archived — hidden from new documents';
+      document.getElementById('meta-docs').textContent = form.usedOnDocs ? `${form.docCount} docs` : '0 docs';
+    }
+
+    // Inline derived unit creator
+    function toggleAddUnitRow() {
+      document.getElementById('add-unit-form').classList.toggle('hidden');
+      document.getElementById('new-unit-name').focus();
+    }
+
+    function addDerivedUnit() {
+      const name = document.getElementById('new-unit-name').value.trim();
+      const code = document.getElementById('new-unit-code').value.trim().toUpperCase();
+      const factor = Number(document.getElementById('new-unit-factor').value || 0);
+      if (!name || !code || factor <= 0) {
+        showToast('Enter unit name, short print code, and factor > 0', 'warn');
+        return;
+      }
+      const newU = { id: 'u-' + Date.now(), name, code, baseUnitId: form.unitId, factor };
+      window.MRetail.DERIVED_UNITS.push(newU);
+      window.MRetail.ALL_UNITS.push(newU);
+      document.getElementById('new-unit-name').value = '';
+      document.getElementById('new-unit-code').value = '';
+      document.getElementById('new-unit-factor').value = '';
+      document.getElementById('add-unit-form').classList.add('hidden');
+      renderUnits();
+      showToast(`Added derived unit "${name}" (1 ${code} = ${factor} ${getUnitById(form.unitId).code})`);
+    }
+
+    // Input listeners
+    document.getElementById('f-name').addEventListener('input', e => {
+      form.name = e.target.value;
+      document.getElementById('page-title').textContent = form.name || (isNewMode ? 'New Product' : 'Edit Product');
+      markDirty();
+    });
+
+    document.getElementById('f-sku').addEventListener('input', e => {
+      form.sku = e.target.value.toUpperCase();
+      markDirty();
+    });
+
+    document.getElementById('f-hsn').addEventListener('input', e => {
+      const cleaned = e.target.value.replace(/\D/g, '').slice(0, 8);
+      e.target.value = cleaned;
+      form.hsn = cleaned;
+      const valid = validateHsn(cleaned);
+      document.getElementById('hsn-error').classList.toggle('hidden', valid || !cleaned);
+      markDirty();
+      renderBehaviourPreview();
+    });
+
+    function saveProduct() {
+      if (!form.name.trim() || !form.sku.trim()) {
+        showToast('Product name and SKU are required', 'error');
+        return;
+      }
+      if (!validateHsn(form.hsn)) {
+        document.getElementById('hsn-error').classList.remove('hidden');
+        document.getElementById('f-hsn').focus();
+        showToast('HSN / SAC must be 4, 6, or 8 digits', 'error');
+        return;
+      }
+      isDirty = false;
+      document.getElementById('dirty-indicator').classList.add('hidden');
+      form.initialTrackBatch = form.trackBatch;
+      form.initialTrackExpiry = form.trackExpiry;
+      renderAll();
+      showToast(isNewMode ? `Created product "${form.name}" (${form.sku})` : `Saved changes to "${form.name}"`);
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>

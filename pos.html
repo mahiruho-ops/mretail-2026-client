@@ -1,0 +1,1471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sales POS — mretail</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="assets/app.css" />
+</head>
+<body class="bg-[#F7F7F4] text-[#161816] h-screen overflow-hidden flex flex-col">
+
+  <!-- Dedicated Slim POS Top Bar (52px) -->
+  <header class="h-[52px] shrink-0 bg-white border-b border-[#E5E4DE] px-4 flex items-center justify-between gap-4 z-30">
+    <div class="flex items-center gap-3 min-w-0">
+      <a href="index.html" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12.5px] font-medium text-[#535753] hover:text-[#161816] hover:bg-[#F2F2EC] transition-colors">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+        <span>Exit POS</span>
+      </a>
+      <span class="h-4 w-px bg-[#E5E4DE]"></span>
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-5 h-5 rounded bg-[#0F4C3A] text-white flex items-center justify-center font-semibold text-[11px]">m</div>
+        <span id="pos-shop-name" class="text-[13px] font-semibold text-[#161816] truncate">Aarav Mart & Traders</span>
+        <span id="pos-shop-gstin" class="hidden md:inline-block text-[11px] font-mono-code text-[#6B6F6A] bg-[#F3F3EE] px-1.5 py-0.5 rounded">27AABCA8421K1Z5 · MH</span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <!-- Document Status Pill -->
+      <span id="doc-status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-[#FEF5E7] text-[#9A5B13]">
+        <span class="w-1.5 h-1.5 rounded-full bg-[#D97706]"></span>
+        <span>Draft · Unsaved</span>
+      </span>
+
+      <!-- Invoice Date (Live Expiry Check) -->
+      <div class="flex items-center gap-1.5">
+        <label for="invoice-date" class="text-[11.5px] text-[#757973] hidden sm:inline">Date</label>
+        <input id="invoice-date" type="date" value="2026-12-02"
+          class="field-input rounded-md px-2 py-1 text-[12px] font-mono-code" />
+      </div>
+
+      <span class="hidden xl:inline-flex items-center gap-2 text-[11px] text-[#828681] font-mono-code border-l border-[#E5E4DE] pl-3">
+        <span><kbd class="px-1 py-0.5 rounded bg-[#F1F1EC] text-[#4E524E]">F2</kbd> Search</span>
+        <span><kbd class="px-1 py-0.5 rounded bg-[#F1F1EC] text-[#4E524E]">F8</kbd> Exact Cash</span>
+        <span><kbd class="px-1 py-0.5 rounded bg-[#F1F1EC] text-[#4E524E]">Ctrl+↵</kbd> Post</span>
+      </span>
+    </div>
+  </header>
+
+  <!-- Main Two-Pane Full-Height Workspace -->
+  <div class="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- LEFT PANE: Transaction Setup + Product Entry + Live Invoice Lines -->
+    <section class="flex-1 min-w-0 flex flex-col overflow-hidden bg-[#F7F7F4]">
+
+      <!-- Control Strip: Sale Type, Tax Mode, Customer, Supply Type -->
+      <div class="px-5 py-3 bg-[#FAF9F6] border-b border-[#E5E4DE] flex flex-wrap items-center gap-3">
+        <!-- Sale Type -->
+        <div class="seg-track rounded-lg flex items-center text-[12px] font-medium shrink-0">
+          <button id="btn-sale-retail" onclick="setSaleType('retail')" class="seg-btn active px-3 py-1 rounded-md text-[#161816]">Retail</button>
+          <button id="btn-sale-wholesale" onclick="setSaleType('wholesale')" class="seg-btn px-3 py-1 rounded-md text-[#626661]">Wholesale</button>
+        </div>
+
+        <!-- Tax Mode -->
+        <div class="seg-track rounded-lg flex items-center text-[12px] font-medium shrink-0" title="Retail defaults to Inclusive, Wholesale defaults to Exclusive — toggleable before post">
+          <button id="btn-tax-inclusive" onclick="setTaxMode('inclusive')" class="seg-btn active px-2.5 py-1 rounded-md text-[#161816]">GST Inclusive</button>
+          <button id="btn-tax-exclusive" onclick="setTaxMode('exclusive')" class="seg-btn px-2.5 py-1 rounded-md text-[#626661]">GST Exclusive</button>
+        </div>
+
+        <span class="h-5 w-px bg-[#E2E1DB] hidden sm:block"></span>
+
+        <!-- Customer Selector -->
+        <div class="flex items-center gap-2 flex-1 min-w-[230px]">
+          <div class="relative flex-1 max-w-[340px]">
+            <select id="customer-select" onchange="onCustomerChange(this.value)"
+              class="field-input w-full appearance-none rounded-lg pl-3 pr-8 py-1.5 text-[12.5px] font-medium text-[#161816] cursor-pointer">
+              <!-- Populated via JS -->
+            </select>
+            <svg class="w-3.5 h-3.5 text-[#757973] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+          </div>
+          <span id="supply-badge" class="shrink-0 text-[11px] font-medium px-2 py-1 rounded-md bg-[#F0F0EA] text-[#4E524E] border border-[#E2E1DB]">
+            Intra-state · CGST + SGST
+          </span>
+        </div>
+
+        <button onclick="clearCart()" class="text-[12px] text-[#7A7E78] hover:text-[#B42318] transition-colors ml-auto">Clear cart</button>
+      </div>
+
+      <!-- Product Search Bar + Quick-Pick Shelf Toggle -->
+      <div class="px-5 pt-3.5 pb-2.5 space-y-2.5">
+        <div class="flex items-center gap-2.5">
+          <div class="relative flex-1">
+            <svg class="w-4 h-4 text-[#7A7E78] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="pos-search" type="text" autocomplete="off"
+              placeholder="Add product or service by name, SKU, or HSN... (Press F2)"
+              class="field-input w-full rounded-xl pl-10 pr-20 py-2.5 text-[13.5px] shadow-[0_1px_2px_rgba(22,24,22,0.03)] placeholder-[#8C908A]" />
+            <span class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-mono-code text-[#828681] bg-[#F3F3EE] px-1.5 py-0.5 rounded border border-[#E5E4DE]">F2</span>
+
+            <!-- Instant Autocomplete Dropdown -->
+            <div id="search-dropdown" class="hidden absolute left-0 right-0 top-[calc(100%+6px)] z-40 bg-white rounded-xl border border-[#D8D7D0] shadow-xl overflow-hidden max-h-[320px] overflow-y-auto">
+              <!-- Populated via JS -->
+            </div>
+          </div>
+
+          <button id="toggle-shelf-btn" onclick="toggleQuickShelf()" class="px-3 py-2.5 rounded-xl border border-[#DCDCD5] bg-white hover:bg-[#FAF9F6] text-[12.5px] font-medium text-[#3C403C] inline-flex items-center gap-1.5 shrink-0 transition-colors">
+            <svg class="w-4 h-4 text-[#6B6F6A]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            <span>Quick Shelf</span>
+          </button>
+        </div>
+
+        <!-- Collapsible Quick-Pick Counter Shelf -->
+        <div id="quick-shelf" class="ledger-card rounded-xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1 text-[11.5px]" id="shelf-cats">
+              <button data-cat="All" class="shelf-cat px-2.5 py-1 rounded-md font-medium bg-[#161816] text-white">Frequent</button>
+              <button data-cat="Dairy & Oils" class="shelf-cat px-2.5 py-1 rounded-md font-medium text-[#575B56] hover:bg-[#F1F1EC]">Dairy & Oils</button>
+              <button data-cat="Staples" class="shelf-cat px-2.5 py-1 rounded-md font-medium text-[#575B56] hover:bg-[#F1F1EC]">Staples</button>
+              <button data-cat="Electricals" class="shelf-cat px-2.5 py-1 rounded-md font-medium text-[#575B56] hover:bg-[#F1F1EC]">Electricals</button>
+              <button data-cat="Services" class="shelf-cat px-2.5 py-1 rounded-md font-medium text-[#575B56] hover:bg-[#F1F1EC]">Services</button>
+            </div>
+            <span class="text-[11px] text-[#828681] hidden sm:inline">Click item to add · Batch items open lot picker</span>
+          </div>
+          <div id="shelf-grid" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2">
+            <!-- Rendered via JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Invoice Lines Canvas -->
+      <div class="flex-1 min-h-0 px-5 pb-4 flex flex-col overflow-hidden">
+        <div class="ledger-card rounded-xl flex-1 min-h-0 flex flex-col overflow-hidden">
+          <div class="overflow-y-auto flex-1">
+            <table class="w-full text-left border-collapse">
+              <thead class="sticky top-0 z-10 bg-[#FAF9F6] border-b border-[#ECEBE5]">
+                <tr class="text-[11px] font-medium uppercase tracking-[0.04em] text-[#7A7E78]">
+                  <th class="py-2.5 pl-4 pr-2 w-[32%]">Item & Lot</th>
+                  <th class="py-2.5 px-2 w-[13%]">Unit</th>
+                  <th class="py-2.5 px-2 w-[11%] text-right">Qty</th>
+                  <th class="py-2.5 px-2 w-[13%] text-right">Rate (₹)</th>
+                  <th class="py-2.5 px-2 w-[10%] text-right">Disc (₹)</th>
+                  <th class="py-2.5 px-2 w-[9%] text-right">GST</th>
+                  <th class="py-2.5 px-2 w-[10%] text-right">Total</th>
+                  <th class="py-2.5 pl-1 pr-3 w-[2%]"></th>
+                </tr>
+              </thead>
+              <tbody id="cart-tbody" class="divide-y divide-[#F0EFE9] text-[13px]">
+                <!-- Rendered via JS -->
+              </tbody>
+            </table>
+
+            <!-- Empty Cart State -->
+            <div id="cart-empty" class="hidden py-16 px-6 text-center">
+              <div class="text-[14px] font-medium text-[#161816]">No items on this invoice yet</div>
+              <p class="text-[12.5px] text-[#7A7E78] mt-1">Press <kbd class="px-1.5 py-0.5 rounded bg-[#EFEFE9] font-mono-code text-[11px]">F2</kbd> to search products or click any tile in the Quick Shelf above.</p>
+            </div>
+          </div>
+
+          <!-- Bottom Line Count & Note Bar -->
+          <div class="px-4 py-2.5 border-t border-[#ECEBE5] bg-[#FAF9F6] flex flex-wrap items-center justify-between gap-3 text-[12px]">
+            <div class="flex items-center gap-3 text-[#666A65] tabular-nums">
+              <span id="line-count-label">0 lines</span>
+              <span class="text-[#D4D3CB]">·</span>
+              <span id="total-qty-label">0 base units</span>
+            </div>
+            <input id="invoice-note" type="text" placeholder="Add invoice note (optional)..."
+              class="bg-transparent text-[12px] text-[#3C403C] placeholder-[#949892] focus:outline-none text-right w-[240px]" />
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- RIGHT PANE: Settlement & Tax Summary Dock -->
+    <aside class="w-full lg:w-[390px] xl:w-[416px] shrink-0 bg-white border-t lg:border-t-0 lg:border-l border-[#E5E4DE] flex flex-col h-auto lg:h-full overflow-hidden">
+
+      <div class="flex-1 overflow-y-auto p-5 space-y-4">
+
+        <!-- Customer Context Strip -->
+        <div id="customer-context-card" class="p-3 rounded-xl bg-[#FAF9F6] border border-[#ECEBE5] text-[12px]">
+          <!-- Rendered via JS -->
+        </div>
+
+        <!-- Tax & Amount Breakdown -->
+        <div class="space-y-2 text-[13px] tabular-nums">
+          <div class="flex items-center justify-between text-[#535753]">
+            <span>Taxable Value</span>
+            <span id="sum-taxable" class="font-medium text-[#161816]">₹0.00</span>
+          </div>
+          <div id="sum-disc-row" class="hidden flex items-center justify-between text-[#535753]">
+            <span>Line Discounts</span>
+            <span id="sum-discount" class="font-medium text-[#136F48]">-₹0.00</span>
+          </div>
+
+          <!-- Intra-state rows -->
+          <div id="tax-intra-rows" class="space-y-1.5">
+            <div class="flex items-center justify-between text-[#535753]">
+              <span>CGST</span>
+              <span id="sum-cgst" class="text-[#161816]">₹0.00</span>
+            </div>
+            <div class="flex items-center justify-between text-[#535753]">
+              <span>SGST</span>
+              <span id="sum-sgst" class="text-[#161816]">₹0.00</span>
+            </div>
+          </div>
+
+          <!-- Inter-state row -->
+          <div id="tax-inter-row" class="hidden flex items-center justify-between text-[#2E4A7D]">
+            <span>IGST (Inter-state)</span>
+            <span id="sum-igst" class="font-medium">₹0.00</span>
+          </div>
+
+          <!-- Expandable GST Slab Breakdown -->
+          <div id="gst-slab-summary" class="pt-1 text-[11.5px] text-[#7A7E78]"></div>
+
+          <div class="flex items-center justify-between text-[#535753]">
+            <span>Round-off</span>
+            <span id="sum-roundoff" class="text-[#6B6F6A]">₹0.00</span>
+          </div>
+
+          <div class="pt-3 mt-2 border-t border-[#E6E5DF] flex items-baseline justify-between">
+            <span class="text-[14px] font-semibold text-[#161816]">Grand Total</span>
+            <span id="sum-grand" class="text-[24px] font-semibold tracking-[-0.025em] text-[#161816]">₹0.00</span>
+          </div>
+        </div>
+
+        <!-- Credit / Counter Exchange Box (Dynamic per customer!) -->
+        <div id="credit-apply-box" class="hidden p-3.5 rounded-xl border border-[#C3DFD3] bg-[#ECF5F1]/60 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+              <input id="credit-apply-check" type="checkbox" onchange="toggleCreditApply()" class="rounded border-[#9FBBAE] text-[#0F4C3A] focus:ring-[#0F4C3A]" />
+              <span id="credit-apply-title" class="text-[12.5px] font-medium text-[#0F4C3A]">Apply Credit</span>
+            </label>
+            <span id="credit-avail-badge" class="text-[11.5px] font-mono-code font-medium text-[#0F4C3A]">₹0.00 avail</span>
+          </div>
+          <p id="credit-apply-sub" class="text-[11.5px] text-[#356352] leading-snug"></p>
+          <div id="credit-input-wrap" class="hidden pt-1 flex items-center gap-2">
+            <span class="text-[12px] text-[#356352]">Apply ₹</span>
+            <input id="credit-apply-amt" type="number" step="0.01" min="0" oninput="onCreditAmountInput()"
+              class="field-input no-spin w-28 rounded-md px-2 py-1 text-[12.5px] font-medium tabular-nums text-right bg-white" />
+            <button type="button" onclick="applyMaxCredit()" class="text-[11.5px] font-medium text-[#0F4C3A] hover:underline ml-auto">Use max</button>
+          </div>
+        </div>
+
+        <!-- Payment Capture (Split Modes: Cash / UPI / Bank) -->
+        <div class="space-y-2.5 pt-2 border-t border-[#ECEBE5]">
+          <div class="flex items-center justify-between">
+            <span class="text-[12px] font-semibold uppercase tracking-[0.04em] text-[#6B6F6A]">Payment Received</span>
+            <button type="button" onclick="clearPayments()" class="text-[11.5px] text-[#7A7E78] hover:text-[#161816]">Clear</button>
+          </div>
+
+          <div class="space-y-2">
+            <!-- Cash -->
+            <div class="flex items-center gap-2">
+              <span class="w-14 text-[12.5px] font-medium text-[#3C403C]">Cash</span>
+              <div class="relative flex-1">
+                <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[12px] text-[#828681]">₹</span>
+                <input id="pay-cash" type="number" step="0.01" min="0" placeholder="0.00" oninput="recalcSettlement()"
+                  class="field-input no-spin w-full rounded-lg pl-6 pr-2.5 py-1.5 text-[13px] font-medium tabular-nums text-right" />
+              </div>
+              <button type="button" onclick="fillRemaining('cash')" class="px-2.5 py-1.5 rounded-lg border border-[#DCDCD5] bg-[#FAF9F6] hover:bg-[#EFEFE9] text-[11.5px] font-medium text-[#3C403C] shrink-0 transition-colors">Exact</button>
+            </div>
+            <!-- UPI -->
+            <div class="flex items-center gap-2">
+              <span class="w-14 text-[12.5px] font-medium text-[#3C403C]">UPI</span>
+              <div class="relative flex-1">
+                <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[12px] text-[#828681]">₹</span>
+                <input id="pay-upi" type="number" step="0.01" min="0" placeholder="0.00" oninput="recalcSettlement()"
+                  class="field-input no-spin w-full rounded-lg pl-6 pr-2.5 py-1.5 text-[13px] font-medium tabular-nums text-right" />
+              </div>
+              <button type="button" onclick="fillRemaining('upi')" class="px-2.5 py-1.5 rounded-lg border border-[#DCDCD5] bg-[#FAF9F6] hover:bg-[#EFEFE9] text-[11.5px] font-medium text-[#3C403C] shrink-0 transition-colors">Exact</button>
+            </div>
+            <!-- Bank -->
+            <div class="flex items-center gap-2">
+              <span class="w-14 text-[12.5px] font-medium text-[#3C403C]">Bank</span>
+              <div class="relative flex-1">
+                <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[12px] text-[#828681]">₹</span>
+                <input id="pay-bank" type="number" step="0.01" min="0" placeholder="0.00" oninput="recalcSettlement()"
+                  class="field-input no-spin w-full rounded-lg pl-6 pr-2.5 py-1.5 text-[13px] font-medium tabular-nums text-right" />
+              </div>
+              <button type="button" onclick="fillRemaining('bank')" class="px-2.5 py-1.5 rounded-lg border border-[#DCDCD5] bg-[#FAF9F6] hover:bg-[#EFEFE9] text-[11.5px] font-medium text-[#3C403C] shrink-0 transition-colors">Exact</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Settlement Balance Banner -->
+        <div id="settlement-banner" class="p-3 rounded-xl border text-[12px] space-y-1.5">
+          <!-- Dynamically updated -->
+        </div>
+
+      </div>
+
+      <!-- Pinned Dock Action Footer -->
+      <div class="p-4 border-t border-[#ECEBE5] bg-[#FAF9F6] space-y-2">
+        <div class="grid grid-cols-12 gap-2">
+          <button type="button" onclick="saveDraft()" class="col-span-5 py-2.5 rounded-xl border border-[#D4D3CB] bg-white hover:bg-[#F3F3EE] text-[13px] font-medium text-[#2C302C] transition-colors">
+            Save Draft
+          </button>
+          <button id="post-btn" type="button" onclick="postInvoice()" class="col-span-7 py-2.5 rounded-xl bg-[#0F4C3A] hover:bg-[#0B3A2C] disabled:bg-[#B8C4BE] disabled:cursor-not-allowed text-white text-[13px] font-semibold transition-colors flex items-center justify-center gap-1.5">
+            <span>Post & Print</span>
+            <span class="text-[11px] font-normal opacity-80">Ctrl+↵</span>
+          </button>
+        </div>
+      </div>
+
+    </aside>
+  </div>
+
+  <!-- LOT PICKER MODAL (Batch-Tracked Products) -->
+  <div id="lot-modal" class="modal-backdrop fixed inset-0 z-50 bg-[#161816]/35 flex items-center justify-center p-4">
+    <div class="modal-card w-full max-w-lg bg-white rounded-xl border border-[#DCDCD5] shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-[#ECEBE5] flex items-start justify-between gap-3">
+        <div>
+          <div class="text-[11px] font-mono-code text-[#757973]" id="lot-modal-meta">SKU · Batch-Tracked</div>
+          <h3 class="text-[15px] font-semibold text-[#161816] mt-0.5" id="lot-modal-title">Select Stock Lot</h3>
+        </div>
+        <button onclick="closeLotModal()" class="p-1 rounded-md text-[#7A7E78] hover:text-[#161816] hover:bg-[#F2F2EC]">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-4 space-y-2.5 max-h-[60vh] overflow-y-auto" id="lot-modal-list">
+        <!-- Populated dynamically -->
+      </div>
+      <div class="px-5 py-3 bg-[#FAF9F6] border-t border-[#ECEBE5] text-[11.5px] text-[#6B6F6A] flex items-center justify-between">
+        <span>Lots expiring before invoice date (<span id="lot-modal-date" class="font-mono-code">2026-12-02</span>) cannot be sold.</span>
+        <button onclick="closeLotModal()" class="px-3 py-1 rounded-md border border-[#DCDCD5] bg-white text-[#3C403C] font-medium hover:bg-[#F3F3EE]">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GST TAX INVOICE PRINT PREVIEW MODAL -->
+  <div id="print-modal" class="modal-backdrop fixed inset-0 z-50 bg-[#161816]/45 flex items-center justify-center p-4">
+    <div class="modal-card w-full max-w-[780px] max-h-[92vh] bg-white rounded-xl border border-[#DCDCD5] shadow-2xl flex flex-col overflow-hidden">
+      <div class="no-print px-5 py-3.5 border-b border-[#ECEBE5] bg-[#FAF9F6] flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-[#136F48]"></span>
+          <span class="text-[13.5px] font-semibold text-[#161816]">Invoice Posted — Print Preview</span>
+          <span id="print-doc-pill" class="text-[11.5px] font-mono-code px-2 py-0.5 rounded bg-[#EAF6F0] text-[#136F48]">INV/2026-27/0149</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="window.print()" class="px-3.5 py-1.5 rounded-lg bg-[#0F4C3A] hover:bg-[#0B3A2C] text-white text-[12.5px] font-medium inline-flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/></svg>
+            <span>Print Invoice</span>
+          </button>
+          <button onclick="startNewSale()" class="px-3 py-1.5 rounded-lg border border-[#DCDCD5] bg-white hover:bg-[#F3F3EE] text-[12.5px] font-medium text-[#2C302C]">New Sale</button>
+        </div>
+      </div>
+
+      <!-- Printable GST Tax Invoice Document -->
+      <div class="flex-1 overflow-y-auto p-6 bg-[#EFEFE9]/60">
+        <div id="print-invoice-area" class="bg-white border border-[#DCDCD5] rounded-lg p-7 max-w-[700px] mx-auto text-[#161816] text-[12px] space-y-5 shadow-sm">
+          <!-- Populated dynamically on Post -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/data.js"></script>
+  <script>
+    const {
+      PRODUCTS, CUSTOMERS, getUnitsForBase, getUnitById,
+      formatINR, formatQty, formatDateShort, isLotExpired, daysUntil,
+      getProductSellableQty, computeLineTax, round2,
+      getActiveShop, showToast
+    } = window.MRetail;
+
+    const shop = getActiveShop();
+    document.getElementById('pos-shop-name').textContent = shop.legalName;
+    document.getElementById('pos-shop-gstin').textContent = `${shop.gstin} · ${shop.stateCode}`;
+
+    // POS State
+    let pos = {
+      saleType: 'retail',         // retail | wholesale
+      taxMode: shop.retailTaxMode, // inclusive | exclusive
+      customerId: 'c-cash',
+      docDate: '2026-12-02',
+      status: 'unsaved',          // unsaved | draft | posted
+      docNo: null,
+      shelfOpen: true,
+      shelfCat: 'All',
+      creditApplyEnabled: false,
+      creditApplyAmt: 0,
+      lines: [],
+      nextLineId: 1,
+    };
+
+    let lotPickerContext = null; // { productId, editingLineId }
+    let searchHighlightIdx = 0;
+    let searchResultsCache = [];
+
+    function getCustomer() {
+      return CUSTOMERS.find(c => c.id === pos.customerId) || CUSTOMERS[0];
+    }
+
+    function getSupplyType() {
+      const c = getCustomer();
+      // Rule: Missing customer state or cash customer means intra-state
+      if (!c.stateCode || c.isCash) return 'intra';
+      return c.stateCode === shop.stateCode ? 'intra' : 'inter';
+    }
+
+    function getSortedValidLots(product) {
+      return product.lots
+        .filter(l => l.qtyOnHand > 0 && !isLotExpired(l.expiryDate, pos.docDate))
+        .sort((a, b) => {
+          if (a.expiryDate && b.expiryDate) return a.expiryDate.localeCompare(b.expiryDate);
+          if (a.expiryDate) return -1;
+          if (b.expiryDate) return 1;
+          return a.id.localeCompare(b.id);
+        });
+    }
+
+    // Populate Customer Select
+    function initCustomerSelect() {
+      const sel = document.getElementById('customer-select');
+      sel.innerHTML = CUSTOMERS.map(c => {
+        const tag = c.isCash
+          ? 'Walk-in · Cash'
+          : `${c.stateName} (${c.stateCode})${c.gstin ? ' · GST' : ''}`;
+        return `<option value="${c.id}">${c.name} — ${tag}</option>`;
+      }).join('');
+      sel.value = pos.customerId;
+    }
+
+    function setSaleType(type) {
+      pos.saleType = type;
+      pos.taxMode = type === 'retail' ? shop.retailTaxMode : shop.wholesaleTaxMode;
+      syncModeButtons();
+      recalcAll();
+      showToast(`${type === 'retail' ? 'Retail' : 'Wholesale'} mode — default GST ${pos.taxMode}`);
+    }
+
+    function setTaxMode(mode) {
+      pos.taxMode = mode;
+      syncModeButtons();
+      recalcAll();
+    }
+
+    function syncModeButtons() {
+      document.getElementById('btn-sale-retail').className = pos.saleType === 'retail'
+        ? 'seg-btn active px-3 py-1 rounded-md text-[#161816]' : 'seg-btn px-3 py-1 rounded-md text-[#626661]';
+      document.getElementById('btn-sale-wholesale').className = pos.saleType === 'wholesale'
+        ? 'seg-btn active px-3 py-1 rounded-md text-[#161816]' : 'seg-btn px-3 py-1 rounded-md text-[#626661]';
+      document.getElementById('btn-tax-inclusive').className = pos.taxMode === 'inclusive'
+        ? 'seg-btn active px-2.5 py-1 rounded-md text-[#161816]' : 'seg-btn px-2.5 py-1 rounded-md text-[#626661]';
+      document.getElementById('btn-tax-exclusive').className = pos.taxMode === 'exclusive'
+        ? 'seg-btn active px-2.5 py-1 rounded-md text-[#161816]' : 'seg-btn px-2.5 py-1 rounded-md text-[#626661]';
+    }
+
+    function onCustomerChange(custId) {
+      pos.customerId = custId;
+      pos.creditApplyEnabled = false;
+      pos.creditApplyAmt = 0;
+      document.getElementById('credit-apply-check').checked = false;
+      const c = getCustomer();
+      // If switching to wholesale B2B customer, helpful hint if inter-state
+      if (!c.isCash && c.stateCode && c.stateCode !== shop.stateCode) {
+        showToast(`Inter-state supply (${c.stateName} ${c.stateCode}) — switched tax to IGST`);
+      }
+      recalcAll();
+    }
+
+    // Quick Shelf
+    function toggleQuickShelf() {
+      pos.shelfOpen = !pos.shelfOpen;
+      document.getElementById('quick-shelf').classList.toggle('hidden', !pos.shelfOpen);
+    }
+
+    function renderQuickShelf() {
+      const activeProducts = PRODUCTS.filter(p => p.isActive);
+      const list = pos.shelfCat === 'All'
+        ? activeProducts.slice(0, 10)
+        : activeProducts.filter(p => p.category === pos.shelfCat);
+
+      document.getElementById('shelf-grid').innerHTML = list.map(p => {
+        const unit = getUnitById(p.unitId);
+        const sellable = getProductSellableQty(p, pos.docDate);
+        const stockLabel = p.type === 'service'
+          ? 'Service'
+          : `${formatQty(sellable)} ${unit.code}`;
+        const outOfStock = p.type === 'physical' && sellable <= 0;
+
+        return `
+          <button type="button" onclick="handleAddProduct('${p.id}')" ${outOfStock ? 'disabled' : ''}
+            class="text-left p-2.5 rounded-lg border border-[#EAE9E3] bg-[#FAF9F6]/70 hover:bg-white hover:border-[#0F4C3A]/50 transition-all disabled:opacity-45 disabled:cursor-not-allowed group">
+            <div class="text-[12px] font-medium text-[#161816] group-hover:text-[#0F4C3A] truncate">${p.name}</div>
+            <div class="mt-1 flex items-center justify-between text-[11px] text-[#757973] tabular-nums">
+              <span class="font-semibold text-[#2C302C]">${formatINR(p.suggestedRate, 0)}</span>
+              <span class="font-mono-code text-[10.5px]">${stockLabel}${p.trackBatch ? ' · B' : ''}</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    document.querySelectorAll('#shelf-cats .shelf-cat').forEach(btn => {
+      btn.addEventListener('click', () => {
+        pos.shelfCat = btn.dataset.cat;
+        document.querySelectorAll('#shelf-cats .shelf-cat').forEach(b => {
+          b.className = 'shelf-cat px-2.5 py-1 rounded-md font-medium text-[#575B56] hover:bg-[#F1F1EC]';
+        });
+        btn.className = 'shelf-cat px-2.5 py-1 rounded-md font-medium bg-[#161816] text-white';
+        renderQuickShelf();
+      });
+    });
+
+    // Search Autocomplete
+    const searchInput = document.getElementById('pos-search');
+    const searchDrop = document.getElementById('search-dropdown');
+
+    function renderSearchDropdown(query) {
+      const q = query.trim().toLowerCase();
+      if (!q) {
+        searchDrop.classList.add('hidden');
+        searchResultsCache = [];
+        return;
+      }
+      searchResultsCache = PRODUCTS.filter(p => p.isActive && (
+        p.name.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        p.hsn.includes(q)
+      )).slice(0, 7);
+
+      searchHighlightIdx = 0;
+      if (!searchResultsCache.length) {
+        searchDrop.innerHTML = `<div class="px-4 py-4 text-[12.5px] text-[#828681]">No active products matching "${query}"</div>`;
+        searchDrop.classList.remove('hidden');
+        return;
+      }
+      drawSearchItems();
+      searchDrop.classList.remove('hidden');
+    }
+
+    function drawSearchItems() {
+      searchDrop.innerHTML = searchResultsCache.map((p, idx) => {
+        const unit = getUnitById(p.unitId);
+        const sellable = getProductSellableQty(p, pos.docDate);
+        const hl = idx === searchHighlightIdx ? 'bg-[#ECF5F1]' : 'hover:bg-[#FAF9F6]';
+        return `
+          <button type="button" onclick="pickSearchProduct('${p.id}')" class="w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-3 border-b border-[#F2F1EC] last:border-0 ${hl}">
+            <div class="min-w-0">
+              <div class="text-[13px] font-medium text-[#161816] truncate">${p.name}</div>
+              <div class="text-[11px] text-[#757973] font-mono-code mt-0.5">
+                ${p.sku} · ${p.type === 'service' ? 'SAC' : 'HSN'} ${p.hsn} · GST ${p.gstPercent}%${p.trackBatch ? ' · Pick Lot' : ''}
+              </div>
+            </div>
+            <div class="text-right shrink-0 tabular-nums">
+              <div class="text-[13px] font-semibold text-[#161816]">${formatINR(p.suggestedRate, 0)}</div>
+              <div class="text-[11px] ${p.type === 'service' ? 'text-[#2E4A7D]' : sellable > 0 ? 'text-[#136F48]' : 'text-[#B42318]'}">
+                ${p.type === 'service' ? 'Service' : `${formatQty(sellable)} ${unit.code} avail`}
+              </div>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function pickSearchProduct(pid) {
+      searchInput.value = '';
+      searchDrop.classList.add('hidden');
+      handleAddProduct(pid);
+    }
+
+    searchInput.addEventListener('input', e => renderSearchDropdown(e.target.value));
+    searchInput.addEventListener('keydown', e => {
+      if (searchDrop.classList.contains('hidden') || !searchResultsCache.length) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        searchHighlightIdx = (searchHighlightIdx + 1) % searchResultsCache.length;
+        drawSearchItems();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        searchHighlightIdx = (searchHighlightIdx - 1 + searchResultsCache.length) % searchResultsCache.length;
+        drawSearchItems();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        pickSearchProduct(searchResultsCache[searchHighlightIdx].id);
+      } else if (e.key === 'Escape') {
+        searchDrop.classList.add('hidden');
+      }
+    });
+
+    document.addEventListener('click', e => {
+      if (!searchInput.contains(e.target) && !searchDrop.contains(e.target)) {
+        searchDrop.classList.add('hidden');
+      }
+    });
+
+    // Add Product Logic (Service / Batch-Tracked / Auto-FIFO)
+    function handleAddProduct(productId) {
+      const p = PRODUCTS.find(x => x.id === productId);
+      if (!p) return;
+
+      if (p.type === 'service') {
+        const existing = pos.lines.find(l => l.productId === p.id);
+        if (existing) {
+          existing.qty += 1;
+        } else {
+          pos.lines.push({
+            id: 'ln-' + (pos.nextLineId++),
+            productId: p.id,
+            lotId: null,
+            unitId: p.unitId,
+            qty: 1,
+            rate: p.suggestedRate,
+            discount: 0,
+            hsn: p.hsn,
+            defaultGst: p.gstPercent,
+            gstPercent: p.gstPercent,
+          });
+        }
+        markUnsaved();
+        recalcAll();
+        return;
+      }
+
+      const validLots = getSortedValidLots(p);
+      if (!validLots.length) {
+        showToast(`No non-expired stock available for ${p.name}`, 'error');
+        return;
+      }
+
+      // Batch-tracked product: open Lot Picker Modal (nearest expiry suggested!)
+      if (p.trackBatch) {
+        openLotModal(p.id, null);
+        return;
+      }
+
+      // Non-batch product: auto-allocate by nearest expiry, then oldest lot
+      const firstLot = validLots[0];
+      const existing = pos.lines.find(l => l.productId === p.id && l.lotId === firstLot.id);
+      if (existing) {
+        updateLineQty(existing.id, existing.qty + 1);
+      } else {
+        pos.lines.push({
+          id: 'ln-' + (pos.nextLineId++),
+          productId: p.id,
+          lotId: firstLot.id,
+          unitId: p.unitId,
+          qty: 1,
+          rate: p.suggestedRate,
+          discount: 0,
+          hsn: firstLot.hsn,
+          defaultGst: firstLot.gstPercent,
+          gstPercent: firstLot.gstPercent,
+        });
+        markUnsaved();
+        recalcAll();
+      }
+    }
+
+    // Lot Picker Modal
+    function openLotModal(productId, editingLineId) {
+      const p = PRODUCTS.find(x => x.id === productId);
+      if (!p) return;
+      lotPickerContext = { productId, editingLineId };
+      const unit = getUnitById(p.unitId);
+
+      document.getElementById('lot-modal-meta').textContent = `${p.sku} · Base unit: ${unit.name} · Batch-tracked`;
+      document.getElementById('lot-modal-title').textContent = `Pick Stock Lot — ${p.name}`;
+      document.getElementById('lot-modal-date').textContent = pos.docDate;
+
+      const sortedAll = [...p.lots].sort((a, b) => {
+        const aExp = isLotExpired(a.expiryDate, pos.docDate);
+        const bExp = isLotExpired(b.expiryDate, pos.docDate);
+        if (aExp !== bExp) return aExp ? 1 : -1;
+        if (a.expiryDate && b.expiryDate) return a.expiryDate.localeCompare(b.expiryDate);
+        if (a.expiryDate) return -1;
+        if (b.expiryDate) return 1;
+        return a.id.localeCompare(b.id);
+      });
+
+      let firstValidTagged = false;
+
+      document.getElementById('lot-modal-list').innerHTML = sortedAll.map(l => {
+        const exp = isLotExpired(l.expiryDate, pos.docDate);
+        const disabled = exp || l.qtyOnHand <= 0;
+        const isSuggested = !disabled && !firstValidTagged;
+        if (isSuggested) firstValidTagged = true;
+
+        return `
+          <button type="button" ${disabled ? 'disabled' : `onclick="selectLot('${l.id}')"`}
+            class="w-full text-left p-3.5 rounded-xl border transition-all ${
+              disabled
+                ? 'border-[#F4CBC7] bg-[#FEF9F9] opacity-70 cursor-not-allowed'
+                : isSuggested
+                  ? 'border-[#0F4C3A] bg-[#ECF5F1]/50 hover:bg-[#ECF5F1] cursor-pointer'
+                  : 'border-[#E5E4DE] bg-white hover:border-[#B8B7AE] hover:bg-[#FAF9F6] cursor-pointer'
+            }">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-mono-code text-[13px] font-semibold text-[#161816]">${l.batchNo || 'Unbatched'}</span>
+                  ${isSuggested ? `<span class="text-[10.5px] font-medium px-2 py-0.5 rounded-full bg-[#0F4C3A] text-white">Suggested · Nearest Expiry</span>` : ''}
+                  ${exp ? `<span class="text-[10.5px] font-medium px-2 py-0.5 rounded-full bg-[#FEF3F2] text-[#B42318]">Expired · Blocked</span>` : ''}
+                </div>
+                <div class="text-[11.5px] text-[#6B6F6A] mt-1">
+                  Expiry: <strong class="font-medium text-[#2C302C]">${formatDateShort(l.expiryDate)}</strong> · HSN ${l.hsn} · GST ${l.gstPercent}%
+                </div>
+              </div>
+              <div class="text-right tabular-nums shrink-0">
+                <div class="text-[13.5px] font-semibold ${exp ? 'text-[#B42318] line-through' : 'text-[#161816]'}">${formatQty(l.qtyOnHand)} ${unit.code}</div>
+                <div class="text-[11px] text-[#7A7E78]">Cost ${formatINR(l.unitCost)}</div>
+              </div>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      document.getElementById('lot-modal').classList.add('open');
+    }
+
+    function selectLot(lotId) {
+      if (!lotPickerContext) return;
+      const { productId, editingLineId } = lotPickerContext;
+      const p = PRODUCTS.find(x => x.id === productId);
+      const lot = p.lots.find(l => l.id === lotId);
+      if (!p || !lot) return;
+
+      if (editingLineId) {
+        const line = pos.lines.find(l => l.id === editingLineId);
+        if (line) {
+          line.lotId = lot.id;
+          line.hsn = lot.hsn;
+          line.defaultGst = lot.gstPercent;
+          line.gstPercent = lot.gstPercent;
+        }
+      } else {
+        const existing = pos.lines.find(l => l.productId === p.id && l.lotId === lot.id);
+        if (existing) {
+          existing.qty += 1;
+        } else {
+          pos.lines.push({
+            id: 'ln-' + (pos.nextLineId++),
+            productId: p.id,
+            lotId: lot.id,
+            unitId: p.unitId,
+            qty: 1,
+            rate: p.suggestedRate,
+            discount: 0,
+            hsn: lot.hsn,
+            defaultGst: lot.gstPercent,
+            gstPercent: lot.gstPercent,
+          });
+        }
+      }
+
+      closeLotModal();
+      markUnsaved();
+      recalcAll();
+    }
+
+    function closeLotModal() {
+      document.getElementById('lot-modal').classList.remove('open');
+      lotPickerContext = null;
+    }
+
+    document.getElementById('lot-modal').addEventListener('click', e => {
+      if (e.target.id === 'lot-modal') closeLotModal();
+    });
+
+    // Line Item Edits + Auto-FIFO Multi-Lot Splitting!
+    function updateLineUnit(lineId, newUnitId) {
+      const line = pos.lines.find(l => l.id === lineId);
+      if (!line) return;
+      const oldU = getUnitById(line.unitId);
+      const newU = getUnitById(newUnitId);
+      line.unitId = newUnitId;
+      // Scale rate proportionally for convenience while remaining freely editable
+      line.rate = round2((line.rate / oldU.factor) * newU.factor);
+      markUnsaved();
+      recalcAll();
+    }
+
+    function updateLineQty(lineId, rawQty) {
+      const line = pos.lines.find(l => l.id === lineId);
+      if (!line) return;
+      const p = PRODUCTS.find(x => x.id === line.productId);
+      const unit = getUnitById(line.unitId);
+      let qty = Math.max(0.001, Number(rawQty || 0));
+
+      if (p.type === 'physical') {
+        const lot = p.lots.find(l => l.id === line.lotId);
+        const requestedBase = qty * unit.factor;
+
+        if (lot && requestedBase > lot.qtyOnHand) {
+          if (!p.trackBatch) {
+            // Auto-FIFO multi-lot split per v1-requirements.md!
+            const validLots = getSortedValidLots(p);
+            const totalSellable = validLots.reduce((s, x) => s + x.qtyOnHand, 0);
+            const cappedBase = Math.min(requestedBase, totalSellable);
+
+            // Replace this line with 1 line per allocated lot
+            const lineIdx = pos.lines.findIndex(x => x.id === lineId);
+            const newLines = [];
+            let remainingBase = cappedBase;
+
+            for (const candidate of validLots) {
+              if (remainingBase <= 0) break;
+              const takeBase = Math.min(remainingBase, candidate.qtyOnHand);
+              const takeInUnit = round2(takeBase / unit.factor);
+              newLines.push({
+                id: 'ln-' + (pos.nextLineId++),
+                productId: p.id,
+                lotId: candidate.id,
+                unitId: line.unitId,
+                qty: takeInUnit,
+                rate: line.rate,
+                discount: 0,
+                hsn: candidate.hsn,
+                defaultGst: candidate.gstPercent,
+                gstPercent: candidate.gstPercent,
+              });
+              remainingBase -= takeBase;
+            }
+
+            if (newLines.length > 1) {
+              pos.lines.splice(lineIdx, 1, ...newLines);
+              showToast(`Auto-FIFO split ${p.name} across ${newLines.length} lots (nearest expiry first)`);
+              markUnsaved();
+              recalcAll();
+              return;
+            } else {
+              qty = round2(cappedBase / unit.factor);
+              showToast(`Capped at available sellable stock (${formatQty(totalSellable)} ${getUnitById(p.unitId).code})`, 'warn');
+            }
+          } else {
+            qty = Math.floor((lot.qtyOnHand / unit.factor) * 1000) / 1000;
+            showToast(`Lot ${lot.batchNo} only has ${formatQty(lot.qtyOnHand)} ${getUnitById(p.unitId).code} on hand`, 'warn');
+          }
+        }
+      }
+
+      line.qty = qty;
+      markUnsaved();
+      recalcAll();
+    }
+
+    function updateLineRate(lineId, val) {
+      const line = pos.lines.find(l => l.id === lineId);
+      if (!line) return;
+      line.rate = Math.max(0, Number(val || 0));
+      markUnsaved();
+      recalcAll(false);
+    }
+
+    function updateLineDiscount(lineId, val) {
+      const line = pos.lines.find(l => l.id === lineId);
+      if (!line) return;
+      const maxDisc = round2(line.qty * line.rate);
+      line.discount = Math.min(maxDisc, Math.max(0, Number(val || 0)));
+      markUnsaved();
+      recalcAll(false);
+    }
+
+    function updateLineGst(lineId, val) {
+      const line = pos.lines.find(l => l.id === lineId);
+      if (!line) return;
+      line.gstPercent = Number(val);
+      markUnsaved();
+      recalcAll();
+    }
+
+    function removeLine(lineId) {
+      pos.lines = pos.lines.filter(l => l.id !== lineId);
+      markUnsaved();
+      recalcAll();
+    }
+
+    function clearCart() {
+      pos.lines = [];
+      clearPayments();
+      markUnsaved();
+      recalcAll();
+    }
+
+    function markUnsaved() {
+      if (pos.status === 'posted') {
+        pos.docNo = null;
+      }
+      pos.status = 'unsaved';
+      syncStatusPill();
+    }
+
+    function syncStatusPill() {
+      const pill = document.getElementById('doc-status-pill');
+      if (pos.status === 'posted') {
+        pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-mono-code font-medium bg-[#EAF6F0] text-[#136F48]';
+        pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-[#136F48]"></span><span>Posted · ${pos.docNo}</span>`;
+      } else if (pos.status === 'draft') {
+        pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-[#F1F1EC] text-[#4E524E]';
+        pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-[#6B6F6A]"></span><span>Draft Saved</span>`;
+      } else {
+        pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11.5px] font-medium bg-[#FEF5E7] text-[#9A5B13]';
+        pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-[#D97706]"></span><span>Draft · Unsaved</span>`;
+      }
+    }
+
+    // Main Render + Math
+    let lastTotals = { taxable: 0, discount: 0, cgst: 0, sgst: 0, igst: 0, rawTotal: 0, roundOff: 0, grandTotal: 0, slabs: {} };
+
+    function recalcAll(rerenderRows = true) {
+      const c = getCustomer();
+      const supplyType = getSupplyType();
+
+      // Supply badge
+      const sBadge = document.getElementById('supply-badge');
+      if (supplyType === 'inter') {
+        sBadge.className = 'shrink-0 text-[11px] font-medium px-2 py-1 rounded-md bg-[#EEF2F9] text-[#2E4A7D] border border-[#D4DFEE]';
+        sBadge.textContent = `Inter-state (${c.stateCode}) · IGST`;
+      } else {
+        sBadge.className = 'shrink-0 text-[11px] font-medium px-2 py-1 rounded-md bg-[#F0F0EA] text-[#4E524E] border border-[#E2E1DB]';
+        sBadge.textContent = `Intra-state · CGST + SGST`;
+      }
+
+      // Customer Context Card
+      document.getElementById('customer-context-card').innerHTML = c.isCash
+        ? `<div class="flex items-center justify-between">
+             <span class="font-semibold text-[#161816]">Walk-in (Cash Customer)</span>
+             <span class="text-[10.5px] px-1.5 py-0.5 rounded bg-[#EFEFE9] text-[#575B56] font-medium">Full pay required</span>
+           </div>
+           <div class="text-[11.5px] text-[#757973] mt-0.5">Intra-state counter sale · Supports same-day counter exchange credit</div>`
+        : `<div class="flex items-center justify-between gap-2">
+             <span class="font-semibold text-[#161816] truncate">${c.name}</span>
+             <span class="text-[11px] font-mono-code text-[#575B56] shrink-0">${c.gstin || 'Unregistered'}</span>
+           </div>
+           <div class="flex items-center justify-between text-[11.5px] text-[#757973] mt-1">
+             <span>${c.stateName} (${c.stateCode}) · Credit allowed</span>
+             <span class="tabular-nums">Curr Bal: <strong class="text-[#161816] font-medium">${formatINR(c.balance, 0)}</strong></span>
+           </div>`;
+
+      // Compute line totals
+      let sumTaxable = 0, sumDisc = 0, sumCgst = 0, sumSgst = 0, sumIgst = 0, rawTotal = 0, totalBaseQty = 0;
+      const slabs = {};
+
+      const computedLines = pos.lines.map(line => {
+        const p = PRODUCTS.find(x => x.id === line.productId);
+        const unit = getUnitById(line.unitId);
+        const lot = line.lotId ? p.lots.find(l => l.id === line.lotId) : null;
+        const baseQty = round2(line.qty * unit.factor);
+        totalBaseQty += baseQty;
+
+        const math = computeLineTax({
+          qty: line.qty,
+          rate: line.rate,
+          discount: line.discount,
+          gstPercent: line.gstPercent,
+          taxMode: pos.taxMode,
+          supplyType,
+        });
+
+        sumTaxable = round2(sumTaxable + math.taxable);
+        sumDisc = round2(sumDisc + math.discount);
+        sumCgst = round2(sumCgst + math.cgst);
+        sumSgst = round2(sumSgst + math.sgst);
+        sumIgst = round2(sumIgst + math.igst);
+        rawTotal = round2(rawTotal + math.lineTotal);
+
+        const slabKey = String(line.gstPercent);
+        if (!slabs[slabKey]) slabs[slabKey] = { taxable: 0, tax: 0 };
+        slabs[slabKey].taxable = round2(slabs[slabKey].taxable + math.taxable);
+        slabs[slabKey].tax = round2(slabs[slabKey].tax + math.totalTax);
+
+        return { line, p, unit, lot, baseQty, math };
+      });
+
+      const grandTotal = Math.round(rawTotal);
+      const roundOff = round2(grandTotal - rawTotal);
+      lastTotals = { taxable: sumTaxable, discount: sumDisc, cgst: sumCgst, sgst: sumSgst, igst: sumIgst, rawTotal, roundOff, grandTotal, slabs };
+
+      if (rerenderRows) {
+        const tbody = document.getElementById('cart-tbody');
+        const empty = document.getElementById('cart-empty');
+        if (!computedLines.length) {
+          tbody.innerHTML = '';
+          empty.classList.remove('hidden');
+        } else {
+          empty.classList.add('hidden');
+          tbody.innerHTML = computedLines.map(({ line, p, unit, lot, baseQty, math }) => {
+            const availUnits = p.type === 'physical' ? getUnitsForBase(p.unitId) : [unit];
+            const baseU = getUnitById(p.unitId);
+            const gstOverridden = Number(line.gstPercent) !== Number(line.defaultGst);
+            const expiredOnDate = lot && isLotExpired(lot.expiryDate, pos.docDate);
+
+            let lotChip = '';
+            if (p.type === 'service') {
+              lotChip = `<span class="text-[10.5px] px-1.5 py-0.5 rounded bg-[#EEF2F9] text-[#2E4A7D] font-medium">Service · SAC ${line.hsn}</span>`;
+            } else if (p.trackBatch) {
+              lotChip = `<button type="button" onclick="openLotModal('${p.id}', '${line.id}')"
+                class="inline-flex items-center gap-1 text-[10.5px] font-mono-code px-1.5 py-0.5 rounded border transition-colors ${
+                  expiredOnDate
+                    ? 'bg-[#FEF3F2] text-[#B42318] border-[#F6C8C4]'
+                    : 'bg-[#ECF5F1] text-[#0F4C3A] border-[#C3DFD3] hover:bg-[#DCF0E7]'
+                }">
+                <span>${lot?.batchNo || 'Pick lot'}</span>
+                ${lot?.expiryDate ? `<span class="opacity-75">· ${formatDateShort(lot.expiryDate)}</span>` : ''}
+                <span>▾</span>
+              </button>`;
+            } else {
+              lotChip = `<span class="text-[10.5px] font-mono-code px-1.5 py-0.5 rounded bg-[#F1F1EC] text-[#575B56]">Auto-FIFO${lot?.expiryDate ? ` · Exp ${formatDateShort(lot.expiryDate)}` : ''}</span>`;
+            }
+
+            return `
+              <tr class="hover:bg-[#FAF9F6]/70 align-top ${expiredOnDate ? 'bg-[#FEF9F9]' : ''}">
+                <td class="py-2.5 pl-4 pr-2">
+                  <div class="font-medium text-[#161816] leading-snug">${p.name}</div>
+                  <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                    ${lotChip}
+                    <span class="text-[10.5px] font-mono-code text-[#828681]">HSN ${line.hsn}</span>
+                  </div>
+                </td>
+                <td class="py-2.5 px-2">
+                  <select onchange="updateLineUnit('${line.id}', this.value)" ${availUnits.length <= 1 ? 'disabled' : ''}
+                    class="field-input w-full rounded-md px-1.5 py-1 text-[12px]">
+                    ${availUnits.map(u => `<option value="${u.id}" ${u.id === line.unitId ? 'selected' : ''}>${u.code}${u.factor > 1 ? ` (×${u.factor})` : ''}</option>`).join('')}
+                  </select>
+                  ${unit.factor > 1 ? `<div class="text-[10.5px] text-[#757973] mt-0.5 tabular-nums">= ${formatQty(baseQty)} ${baseU.code}</div>` : ''}
+                </td>
+                <td class="py-2.5 px-2">
+                  <input type="number" step="0.001" min="0.001" value="${line.qty}" onchange="updateLineQty('${line.id}', this.value)"
+                    class="field-input no-spin w-full rounded-md px-2 py-1 text-[12.5px] font-medium tabular-nums text-right" />
+                  ${lot ? `<div class="text-[10px] text-[#8A8E88] text-right mt-0.5 tabular-nums">Max ${formatQty(lot.qtyOnHand)} ${baseU.code}</div>` : ''}
+                </td>
+                <td class="py-2.5 px-2">
+                  <input type="number" step="0.01" min="0" value="${line.rate}" oninput="updateLineRate('${line.id}', this.value)"
+                    class="field-input no-spin w-full rounded-md px-2 py-1 text-[12.5px] font-medium tabular-nums text-right" />
+                  ${lot ? `<div class="text-[10px] text-[#8A8E88] text-right mt-0.5 tabular-nums">Cost ${formatINR(lot.unitCost * unit.factor, 0)}</div>` : ''}
+                </td>
+                <td class="py-2.5 px-2">
+                  <input type="number" step="0.01" min="0" value="${line.discount || ''}" placeholder="0" oninput="updateLineDiscount('${line.id}', this.value)"
+                    class="field-input no-spin w-full rounded-md px-2 py-1 text-[12.5px] tabular-nums text-right" />
+                </td>
+                <td class="py-2.5 px-2">
+                  <select onchange="updateLineGst('${line.id}', this.value)"
+                    class="field-input w-full rounded-md px-1 py-1 text-[12px] tabular-nums text-right ${gstOverridden ? 'border-[#D97706] bg-[#FEF9EE]' : ''}">
+                    ${[0, 5, 12, 18, 28].map(s => `<option value="${s}" ${Number(line.gstPercent) === s ? 'selected' : ''}>${s}%</option>`).join('')}
+                  </select>
+                  ${gstOverridden ? `<div class="text-[10px] text-[#9A5B13] text-right mt-0.5">Override</div>` : ''}
+                </td>
+                <td class="py-2.5 px-2 text-right tabular-nums">
+                  <div id="line-tot-${line.id}" class="font-semibold text-[#161816]">${formatINR(math.lineTotal)}</div>
+                  <div id="line-sub-${line.id}" class="text-[10.5px] text-[#828681] mt-0.5">Tax ${formatINR(math.totalTax)}</div>
+                </td>
+                <td class="py-2.5 pl-1 pr-3 text-right">
+                  <button type="button" onclick="removeLine('${line.id}')" title="Remove line" class="p-1 rounded text-[#9A9E98] hover:text-[#B42318] hover:bg-[#FEF3F2] transition-colors">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                  </button>
+                </td>
+              </tr>
+            `;
+          }).join('');
+        }
+      } else {
+        // Fast in-place update without losing input focus!
+        computedLines.forEach(({ line, math }) => {
+          const totEl = document.getElementById(`line-tot-${line.id}`);
+          const subEl = document.getElementById(`line-sub-${line.id}`);
+          if (totEl) totEl.textContent = formatINR(math.lineTotal);
+          if (subEl) subEl.textContent = `Tax ${formatINR(math.totalTax)}`;
+        });
+      }
+
+      document.getElementById('line-count-label').textContent = `${pos.lines.length} line${pos.lines.length === 1 ? '' : 's'}`;
+      document.getElementById('total-qty-label').textContent = `${formatQty(totalBaseQty)} base units`;
+
+      // Summary Dock Updates
+      document.getElementById('sum-taxable').textContent = formatINR(sumTaxable);
+      document.getElementById('sum-disc-row').classList.toggle('hidden', sumDisc <= 0);
+      document.getElementById('sum-discount').textContent = `-${formatINR(sumDisc)}`;
+
+      document.getElementById('tax-intra-rows').classList.toggle('hidden', supplyType === 'inter');
+      document.getElementById('tax-inter-row').classList.toggle('hidden', supplyType !== 'inter');
+      document.getElementById('sum-cgst').textContent = formatINR(sumCgst);
+      document.getElementById('sum-sgst').textContent = formatINR(sumSgst);
+      document.getElementById('sum-igst').textContent = formatINR(sumIgst);
+      document.getElementById('sum-roundoff').textContent = (roundOff >= 0 ? '+' : '') + formatINR(roundOff);
+      document.getElementById('sum-grand').textContent = formatINR(grandTotal);
+
+      // Slab summary chips
+      const slabKeys = Object.keys(slabs).sort((a, b) => Number(a) - Number(b));
+      document.getElementById('gst-slab-summary').innerHTML = slabKeys.length
+        ? `<div class="flex flex-wrap gap-1.5">${slabKeys.map(k =>
+            `<span class="px-1.5 py-0.5 rounded bg-[#F3F3EE] text-[#575B56] tabular-nums">GST ${k}%: ${formatINR(slabs[k].tax)}</span>`
+          ).join('')}</div>`
+        : '';
+
+      // Credit / Counter Exchange box
+      const availCredit = c.isCash ? (c.sameDayCreditAvailable || 0) : (c.unappliedCredit || 0);
+      const creditBox = document.getElementById('credit-apply-box');
+      if (availCredit > 0) {
+        creditBox.classList.remove('hidden');
+        document.getElementById('credit-apply-title').textContent = c.isCash
+          ? 'Counter Exchange Credit (Today)'
+          : 'Apply Customer Credit';
+        document.getElementById('credit-avail-badge').textContent = `${formatINR(availCredit)} avail`;
+        document.getElementById('credit-apply-sub').textContent = c.isCash
+          ? `From same-day credit note ${c.sameDayCreditRef}. Receipts + exchange credit must equal total.`
+          : `Unapplied credit from prior return/overpayment on this customer.`;
+      } else {
+        creditBox.classList.add('hidden');
+        pos.creditApplyEnabled = false;
+        pos.creditApplyAmt = 0;
+      }
+
+      recalcSettlement();
+    }
+
+    function getAvailableCredit() {
+      const c = getCustomer();
+      return c.isCash ? (c.sameDayCreditAvailable || 0) : (c.unappliedCredit || 0);
+    }
+
+    function toggleCreditApply() {
+      pos.creditApplyEnabled = document.getElementById('credit-apply-check').checked;
+      document.getElementById('credit-input-wrap').classList.toggle('hidden', !pos.creditApplyEnabled);
+      if (pos.creditApplyEnabled) {
+        applyMaxCredit();
+      } else {
+        pos.creditApplyAmt = 0;
+        recalcSettlement();
+      }
+    }
+
+    function applyMaxCredit() {
+      const maxUse = Math.min(getAvailableCredit(), lastTotals.grandTotal);
+      pos.creditApplyAmt = round2(maxUse);
+      document.getElementById('credit-apply-amt').value = pos.creditApplyAmt;
+      recalcSettlement();
+    }
+
+    function onCreditAmountInput() {
+      const maxUse = Math.min(getAvailableCredit(), lastTotals.grandTotal);
+      const val = Math.min(maxUse, Math.max(0, Number(document.getElementById('credit-apply-amt').value || 0)));
+      pos.creditApplyAmt = round2(val);
+      recalcSettlement();
+    }
+
+    function getPaymentInputs() {
+      const cash = Math.max(0, Number(document.getElementById('pay-cash').value || 0));
+      const upi = Math.max(0, Number(document.getElementById('pay-upi').value || 0));
+      const bank = Math.max(0, Number(document.getElementById('pay-bank').value || 0));
+      return { cash, upi, bank, total: round2(cash + upi + bank) };
+    }
+
+    function clearPayments() {
+      document.getElementById('pay-cash').value = '';
+      document.getElementById('pay-upi').value = '';
+      document.getElementById('pay-bank').value = '';
+      recalcSettlement();
+    }
+
+    function fillRemaining(mode) {
+      const credit = pos.creditApplyEnabled ? pos.creditApplyAmt : 0;
+      const pays = getPaymentInputs();
+      const otherPays = round2(pays.total - pays[mode]);
+      const needed = Math.max(0, round2(lastTotals.grandTotal - credit - otherPays));
+      document.getElementById(`pay-${mode}`).value = needed > 0 ? needed.toFixed(2) : '';
+      recalcSettlement();
+    }
+
+    function hasExpiredLine() {
+      return pos.lines.some(line => {
+        const p = PRODUCTS.find(x => x.id === line.productId);
+        if (!p || !line.lotId) return false;
+        const lot = p.lots.find(l => l.id === line.lotId);
+        return lot && isLotExpired(lot.expiryDate, pos.docDate);
+      });
+    }
+
+    function recalcSettlement() {
+      const c = getCustomer();
+      const grand = lastTotals.grandTotal;
+      const credit = pos.creditApplyEnabled ? Math.min(pos.creditApplyAmt, grand) : 0;
+      const pays = getPaymentInputs();
+      const settled = round2(pays.total + credit);
+      const due = round2(grand - settled);
+      const expired = hasExpiredLine();
+
+      const banner = document.getElementById('settlement-banner');
+      const postBtn = document.getElementById('post-btn');
+
+      if (!pos.lines.length) {
+        banner.className = 'p-3 rounded-xl border border-[#ECEBE5] bg-[#FAF9F6] text-[12px] text-[#757973]';
+        banner.innerHTML = 'Add at least one product or service line to post an invoice.';
+        postBtn.disabled = true;
+        return;
+      }
+
+      if (expired) {
+        banner.className = 'p-3 rounded-xl border border-[#F6C8C4] bg-[#FEF3F2] text-[12px] text-[#912018]';
+        banner.innerHTML = `<div class="font-medium">Expired lot selected for ${pos.docDate}</div><div class="mt-0.5 text-[11.5px]">Switch the highlighted lot before posting.</div>`;
+        postBtn.disabled = true;
+        return;
+      }
+
+      if (due < 0) {
+        banner.className = 'p-3 rounded-xl border border-[#F6C8C4] bg-[#FEF3F2] text-[12px] text-[#912018] tabular-nums';
+        banner.innerHTML = `<div class="font-medium">Payment exceeds invoice total by ${formatINR(Math.abs(due))}</div><div class="mt-0.5 text-[11.5px]">Receipt + credit cannot exceed the grand total.</div>`;
+        postBtn.disabled = true;
+        return;
+      }
+
+      if (c.isCash && due > 0) {
+        banner.className = 'p-3 rounded-xl border border-[#F0D3A8] bg-[#FEF5E7] text-[12px] text-[#7A4409] space-y-2 tabular-nums';
+        banner.innerHTML = `
+          <div class="flex items-center justify-between font-medium">
+            <span>Walk-in sale must be fully paid</span>
+            <span>${formatINR(due)} left</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="fillRemaining('cash')" class="flex-1 py-1 rounded-md bg-white border border-[#E6C592] text-[#7A4409] font-medium hover:bg-[#FFFBF4] text-[11.5px]">Pay Cash</button>
+            <button type="button" onclick="fillRemaining('upi')" class="flex-1 py-1 rounded-md bg-white border border-[#E6C592] text-[#7A4409] font-medium hover:bg-[#FFFBF4] text-[11.5px]">Pay UPI</button>
+          </div>
+        `;
+        postBtn.disabled = true;
+        return;
+      }
+
+      if (!c.isCash && due > 0) {
+        banner.className = 'p-3 rounded-xl border border-[#D8E2F0] bg-[#F4F7FC] text-[12px] text-[#28426D] tabular-nums';
+        banner.innerHTML = `
+          <div class="flex items-center justify-between font-medium">
+            <span>Balance on Customer Credit</span>
+            <span>${formatINR(due)}</span>
+          </div>
+          <div class="text-[11.5px] opacity-85 mt-0.5">Paid now: ${formatINR(settled)} · Remaining ${formatINR(due)} posts as receivable on ${c.name}.</div>
+        `;
+        postBtn.disabled = false;
+        return;
+      }
+
+      banner.className = 'p-3 rounded-xl border border-[#C3DFD3] bg-[#EAF6F0] text-[12px] text-[#136F48] tabular-nums';
+      banner.innerHTML = `
+        <div class="flex items-center justify-between font-medium">
+          <span>Settled in full · Ready to post</span>
+          <span>${formatINR(settled)}</span>
+        </div>
+        ${credit > 0 ? `<div class="text-[11.5px] mt-0.5">Includes ${formatINR(credit)} credit adjustment.</div>` : ''}
+      `;
+      postBtn.disabled = false;
+    }
+
+    function saveDraft() {
+      pos.status = 'draft';
+      syncStatusPill();
+      showToast('Sale draft saved — editable until posted');
+    }
+
+    let docCounter = 149;
+    function postInvoice() {
+      if (document.getElementById('post-btn').disabled) return;
+      pos.status = 'posted';
+      pos.docNo = `INV/${shop.fy}/${String(docCounter++).padStart(4, '0')}`;
+      syncStatusPill();
+      openPrintModal();
+      showToast(`Posted ${pos.docNo} — stock lots & customer balance updated`);
+    }
+
+    function openPrintModal() {
+      const c = getCustomer();
+      const supplyType = getSupplyType();
+      const pays = getPaymentInputs();
+      const credit = pos.creditApplyEnabled ? pos.creditApplyAmt : 0;
+      const due = Math.max(0, round2(lastTotals.grandTotal - pays.total - credit));
+
+      document.getElementById('print-doc-pill').textContent = pos.docNo;
+
+      const lineRows = pos.lines.map((line, i) => {
+        const p = PRODUCTS.find(x => x.id === line.productId);
+        const unit = getUnitById(line.unitId);
+        const lot = line.lotId ? p.lots.find(l => l.id === line.lotId) : null;
+        const m = computeLineTax({
+          qty: line.qty, rate: line.rate, discount: line.discount,
+          gstPercent: line.gstPercent, taxMode: pos.taxMode, supplyType,
+        });
+        return `
+          <tr class="border-b border-[#ECEBE5]">
+            <td class="py-2 pr-2 text-[#757973]">${i + 1}</td>
+            <td class="py-2 pr-2">
+              <div class="font-medium text-[#161816]">${p.name}</div>
+              ${lot?.batchNo ? `<div class="text-[10.5px] text-[#6B6F6A] font-mono-code">Batch: ${lot.batchNo}${lot.expiryDate ? ` · Exp: ${formatDateShort(lot.expiryDate)}` : ''}</div>` : ''}
+            </td>
+            <td class="py-2 px-2 font-mono-code text-[11px]">${line.hsn}</td>
+            <td class="py-2 px-2 text-right tabular-nums">${formatQty(line.qty)} ${unit.code}</td>
+            <td class="py-2 px-2 text-right tabular-nums">${formatINR(line.rate)}</td>
+            <td class="py-2 px-2 text-right tabular-nums">${formatINR(m.taxable)}</td>
+            <td class="py-2 px-2 text-right tabular-nums">${line.gstPercent}%</td>
+            <td class="py-2 pl-2 text-right font-medium tabular-nums">${formatINR(m.lineTotal)}</td>
+          </tr>
+        `;
+      }).join('');
+
+      const paySummary = [
+        pays.cash > 0 ? `Cash ${formatINR(pays.cash)}` : null,
+        pays.upi > 0 ? `UPI ${formatINR(pays.upi)}` : null,
+        pays.bank > 0 ? `Bank ${formatINR(pays.bank)}` : null,
+        credit > 0 ? `Credit Applied ${formatINR(credit)}` : null,
+      ].filter(Boolean).join(' · ') || 'Credit Sale (₹0 received at counter)';
+
+      document.getElementById('print-invoice-area').innerHTML = `
+        <div class="flex items-start justify-between gap-4 pb-4 border-b-2 border-[#161816]">
+          <div>
+            <div class="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#0F4C3A]">Tax Invoice</div>
+            <div class="text-[18px] font-bold tracking-tight mt-0.5">${shop.legalName}</div>
+            <div class="text-[11.5px] text-[#535753] mt-0.5 max-w-xs">${shop.address}</div>
+            <div class="text-[11.5px] mt-1 font-mono-code">GSTIN: <strong>${shop.gstin}</strong> · State: ${shop.stateName} (${shop.stateCode})</div>
+          </div>
+          <div class="text-right space-y-1">
+            <div class="font-mono-code text-[14px] font-bold">${pos.docNo}</div>
+            <div class="text-[11.5px] text-[#535753]">Date: <strong>${formatDateShort(pos.docDate)}</strong></div>
+            <div class="text-[11px] text-[#535753] capitalize">${pos.saleType} · GST ${pos.taxMode}</div>
+            <div class="text-[11px] font-medium ${supplyType === 'inter' ? 'text-[#2E4A7D]' : 'text-[#4E524E]'}">
+              ${supplyType === 'inter' ? 'Inter-state Supply (IGST)' : 'Intra-state Supply (CGST + SGST)'}
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4 py-2 px-3 rounded bg-[#FAF9F6] border border-[#ECEBE5]">
+          <div>
+            <div class="text-[10px] uppercase tracking-[0.05em] text-[#7A7E78] font-medium">Billed To</div>
+            <div class="font-semibold text-[13px] mt-0.5">${c.name}</div>
+            <div class="text-[11px] text-[#535753]">${c.address || 'Counter Sale'}</div>
+            ${c.gstin ? `<div class="text-[11px] font-mono-code mt-0.5">GSTIN: ${c.gstin}</div>` : ''}
+          </div>
+          <div class="text-right">
+            <div class="text-[10px] uppercase tracking-[0.05em] text-[#7A7E78] font-medium">Place of Supply</div>
+            <div class="font-medium mt-0.5">${c.stateName ? `${c.stateName} (${c.stateCode})` : `${shop.stateName} (${shop.stateCode})`}</div>
+            <div class="text-[11px] text-[#535753] mt-1">Settlement: ${paySummary}</div>
+          </div>
+        </div>
+
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-[#161816] text-[10.5px] uppercase tracking-[0.04em] text-[#575B56]">
+              <th class="py-1.5 pr-2">#</th>
+              <th class="py-1.5 pr-2">Description</th>
+              <th class="py-1.5 px-2">HSN/SAC</th>
+              <th class="py-1.5 px-2 text-right">Qty</th>
+              <th class="py-1.5 px-2 text-right">Rate</th>
+              <th class="py-1.5 px-2 text-right">Taxable</th>
+              <th class="py-1.5 px-2 text-right">GST</th>
+              <th class="py-1.5 pl-2 text-right">Amount</th>
+            </tr>
+          </thead>
+          <tbody>${lineRows}</tbody>
+        </table>
+
+        <div class="grid grid-cols-2 gap-6 pt-2">
+          <div class="text-[11px] text-[#6B6F6A] space-y-1">
+            <div class="font-semibold text-[#161816] text-[11.5px]">Settlement & Declaration</div>
+            <div>Paid / Adjusted: <strong class="text-[#161816] tabular-nums">${formatINR(round2(pays.total + credit))}</strong></div>
+            <div>Balance Due: <strong class="${due > 0 ? 'text-[#9A5B13]' : 'text-[#136F48]'} tabular-nums">${formatINR(due)}</strong></div>
+            <p class="pt-2 text-[10.5px] leading-relaxed">We declare that this invoice shows the actual price of the goods/services described and that all particulars are true and correct.</p>
+          </div>
+          <div class="space-y-1.5 text-[12px] tabular-nums">
+            <div class="flex justify-between"><span class="text-[#535753]">Taxable Value</span><span>${formatINR(lastTotals.taxable)}</span></div>
+            ${supplyType === 'inter'
+              ? `<div class="flex justify-between"><span class="text-[#535753]">IGST</span><span>${formatINR(lastTotals.igst)}</span></div>`
+              : `<div class="flex justify-between"><span class="text-[#535753]">CGST</span><span>${formatINR(lastTotals.cgst)}</span></div>
+                 <div class="flex justify-between"><span class="text-[#535753]">SGST</span><span>${formatINR(lastTotals.sgst)}</span></div>`}
+            <div class="flex justify-between"><span class="text-[#535753]">Round-off</span><span>${(lastTotals.roundOff >= 0 ? '+' : '') + formatINR(lastTotals.roundOff)}</span></div>
+            <div class="flex justify-between pt-2 mt-1 border-t-2 border-[#161816] text-[15px] font-bold">
+              <span>Grand Total</span>
+              <span>${formatINR(lastTotals.grandTotal)}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-6 flex items-end justify-between text-[11px] text-[#757973] border-t border-[#ECEBE5]">
+          <span>Generated by mretail · Posted document is immutable</span>
+          <div class="text-right">
+            <div class="font-medium text-[#161816]">For ${shop.legalName}</div>
+            <div class="mt-5 text-[10.5px]">Authorized Signatory</div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('print-modal').classList.add('open');
+    }
+
+    function startNewSale() {
+      document.getElementById('print-modal').classList.remove('open');
+      pos.lines = [];
+      pos.creditApplyEnabled = false;
+      pos.creditApplyAmt = 0;
+      document.getElementById('credit-apply-check').checked = false;
+      document.getElementById('credit-input-wrap').classList.add('hidden');
+      document.getElementById('invoice-note').value = '';
+      clearPayments();
+      markUnsaved();
+      recalcAll();
+      searchInput.focus();
+    }
+
+    // Invoice date change re-validates lot expiry live!
+    document.getElementById('invoice-date').addEventListener('change', e => {
+      pos.docDate = e.target.value;
+      renderQuickShelf();
+      recalcAll();
+    });
+
+    // Global POS Keyboard Shortcuts
+    document.addEventListener('keydown', e => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        searchInput.focus();
+        searchInput.select();
+      } else if (e.key === 'F8') {
+        e.preventDefault();
+        fillRemaining('cash');
+      } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        postInvoice();
+      } else if (e.key === 'Escape') {
+        closeLotModal();
+        document.getElementById('print-modal').classList.remove('open');
+      }
+    });
+
+    // Seed 2 realistic items so the workspace feels immediately alive on first open
+    function seedInitialCart() {
+      const ghee = PRODUCTS.find(p => p.id === 'p-1');
+      const dal = PRODUCTS.find(p => p.id === 'p-2');
+      const led = PRODUCTS.find(p => p.id === 'p-3');
+
+      pos.lines = [
+        {
+          id: 'ln-' + (pos.nextLineId++),
+          productId: ghee.id,
+          lotId: 'l-102', // Non-expired nearest expiry batch GH26-10C
+          unitId: 'u-ltr',
+          qty: 2,
+          rate: 645,
+          discount: 20,
+          hsn: '04059020',
+          defaultGst: 12,
+          gstPercent: 12,
+        },
+        {
+          id: 'ln-' + (pos.nextLineId++),
+          productId: dal.id,
+          lotId: 'l-201', // Auto-FIFO nearest expiry (try changing qty to 12 to watch auto-lot split!)
+          unitId: 'u-kg',
+          qty: 5,
+          rate: 178,
+          discount: 0,
+          hsn: '07136000',
+          defaultGst: 5,
+          gstPercent: 5,
+        },
+        {
+          id: 'ln-' + (pos.nextLineId++),
+          productId: led.id,
+          lotId: 'l-301',
+          unitId: 'u-box12', // Derived pack unit: 12 piece box
+          qty: 1,
+          rate: 1260,
+          discount: 0,
+          hsn: '85395200',
+          defaultGst: 18,
+          gstPercent: 18,
+        },
+      ];
+    }
+
+    initCustomerSelect();
+    syncModeButtons();
+    renderQuickShelf();
+    seedInitialCart();
+    recalcAll();
+  </script>
+</body>
+</html>
