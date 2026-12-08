@@ -1,0 +1,377 @@
+# mretail — Client Implementation Steps & Agent Playbook
+
+> **Audience:** Coding agent implementing the `client/` React + Vite app under supervisor review.  
+> **Source of Truth Docs:**
+> - Behavior & Domain Rules: `backend/docs/v1-requirements.md`
+> - Schema & Tax Math: `backend/docs/v1-db.md`
+> - Visual & UX Guidelines: `client/docs-client/01-ui-ux-guidelines.md`
+> - Approved HTML Prototypes: `client/ui-preview/`
+> - Backend Gap / New Endpoint Spec: `client/docs-client/03-required-backend-endpoints.md`
+
+---
+
+## 1. Stack & Environment Configuration
+
+- **Framework:** React 19 + TypeScript (strict mode) + Vite (no Next.js).
+- **Styling:** Tailwind CSS v4 (or v3 with custom tokens from `01-ui-ux-guidelines.md`), `Inter` + `JetBrains Mono` fonts, `lucide-react` icons.
+- **Routing:** `react-router-dom` v7.
+- **Server State:** `@tanstack/react-query` v5.
+- **Printing:** Native browser `window.print()` with clean `@media print` layout.
+- **Local Port & Origin Rules (STRICT):**
+  - **Client dev server MUST run on `http://localhost:5173`** (`vite.config.ts`: `server: { port: 5173, strictPort: true }`) — this matches backend CORS `CLIENT_ORIGIN=http://localhost:5173`.
+  - **NEVER bind the client or any helper server to port `3000`** (reserved for local Mahiruho Auth UI), **`4000`** (mretail backend API), or **`5001`** (Auth API).
+- **Local Env (`client/.env.example`):**
+  ```env
+  VITE_API_BASE=http://localhost:4000/mretail/api
+  VITE_AUTH_UI_URL=http://localhost:3000
+  ```
+- **API Client Rules:**
+  - Always send `credentials: "include"` on every request.
+  - Never read cookies in JS, never handle Firebase tokens or local passwords.
+  - On HTTP `401`: redirect browser to `${VITE_AUTH_UI_URL}?redirect=${encodeURIComponent(window.location.href)}`.
+  - On HTTP `429`: throw a typed `RateLimitError` and show a calm retry toast (do not auto-retry aggressively).
+  - On HTTP `400` / `409`: surface the exact NestJS `message` cleanly (handle both string and string[] `message` formats).
+  - **CRITICAL:** The backend uses strict `knownFields()` validation on every `POST`/`PATCH` — **never spread raw form/API objects into request payloads**. Always construct explicit allowlisted DTO payloads!
+
+---
+
+## 2. Recommended Client Folder Structure
+
+```text
+client/
+├── docs-client/                  # Planning & supervision docs (do not delete)
+├── ui-preview/                   # Approved HTML visual reference (do not delete)
+├── index.html                    # Vite entry (loads Inter & JetBrains Mono)
+├── package.json
+├── vite.config.ts                # server.port = 5173
+└── src/
+    ├── main.tsx
+    ├── App.tsx                   # Router + QueryClientProvider + ToastProvider
+    ├── index.css                 # Tailwind + ledger tokens + @media print rules
+    ├── api/
+    │   ├── http.ts               # fetch wrapper, credentials: include, 401 redirect, 429/400 parsing
+    │   ├── auth.ts               # GET /me
+    │   ├── companies.ts          # /companies
+    │   ├── units.ts              # /companies/:cid/units
+    │   ├── products.ts           # /companies/:cid/products
+    │   ├── parties.ts            # /customers & /suppliers
+    │   ├── staff.ts              # /staff
+    │   ├── opening-stock.ts      # /opening-stocks
+    │   ├── purchases.ts          # /purchase-bills, /payments, /debit-notes
+    │   ├── sales.ts              # /sale-invoices, /receipts, /credit-notes
+    │   ├── stock.ts              # /stock, /stock/lots
+    │   ├── balances.ts           # /customer-balances, /supplier-balances
+    │   ├── prints.ts             # /*/:id/print
+    │   ├── document-series.ts    # /document-series
+    │   └── dashboard.ts          # /dashboard
+    ├── lib/
+    │   ├── format.ts             # formatINR, formatQty, formatDateShort, todayIST (Asia/Kolkata, never UTC!)
+    │   ├── gst.ts                # Indian GST states list, GSTIN Mod-36 validator, HSN validator, live tax preview math
+    │   └── shop-context.tsx      # Active companyId state + localStorage persistence
+    ├── components/
+    │   ├── layout/               # OperationsShell, Sidebar, ShopSwitcher, CommandPalette, PosShell
+    │   ├── ui/                   # Button, Badge, Card, Input, Select, Switch, Modal, Drawer, DataTable, Pagination, Toast
+    │   └── print/                # TaxInvoicePrint, CreditDebitNotePrint, VoucherPrint
+    └── features/
+        ├── auth/                 # AuthGate, ShopOnboardingPage
+        ├── dashboard/            # DashboardPage, SalesFlowChart, QuickReceiptModal
+        ├── products/             # ProductsListPage, ProductEditPage, LotsInspectorDrawer
+        ├── stock/                # StockExplorerPage (By Product + By Lot)
+        ├── units/                # UnitsPage
+        ├── parties/              # CustomersPage, CustomerDetailPage, SuppliersPage, SupplierDetailPage, PartyFormDrawer
+        ├── staff/                # StaffPage, StaffFormDrawer
+        ├── opening-stock/        # OpeningStocksListPage, OpeningStockEditPage
+        ├── purchases/            # PurchaseBillsListPage, PurchaseBillEditPage, PaymentsPage, DebitNotesPage
+        ├── sales/                # SalesPosPage, SaleInvoicesListPage, SaleInvoiceDetailPage, LotPickerModal, ReceiptsPage, CreditNotesPage
+        └── settings/             # CompanySettingsPage
+```
+
+---
+
+## 3. Verified Existing Backend API Contract (Prefix: `/mretail/api`)
+
+Every endpoint below is **verified live in `backend/src/` (all 73 e2e tests passing, Swagger at `/mretail/api/docs`)**.  
+**Date rule:** Server "today" is IST (`Asia/Kolkata`). Always compute default dates in IST (`Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' })`) and pass `asOfDate=YYYY-MM-DD` when overriding.
+
+### Auth, Companies, Dashboard & Document Series
+| Method & Path | Query / Body (Exact Allowed Keys) |
+|---|---|
+| `GET /health` | Public health check |
+| `GET /me` | Returns `{ id, email, fullName }` (401 triggers Auth UI redirect) |
+| `GET /companies` | Lists user's shops (`Company[]`) |
+| `POST /companies` | `{ legalName, address?, stateCode, stateName, gstin, phone?, retailTaxMode?, wholesaleTaxMode? }` |
+| `GET /companies/:cid` | Single shop |
+| `PATCH /companies/:cid` | Same keys as `POST /companies` |
+| `GET /companies/:cid/dashboard` | `?period=today\|7d\|month&chartDays=7..30&asOfDate=YYYY-MM-DD&expiringWithinDays=1..365` → `{ asOfDate, period, fromDate, toDate, kpis, gstSummary, series, lotAlerts, draftCounts, recentDocuments }` |
+| `GET /companies/:cid/document-series` | `?fy=2026-27` (optional) → `{ fy, items: [{ docType, fy, prefix, nextNumber, nextDocNo, editable }] }` |
+| `PATCH /companies/:cid/document-series/:docType` | `{ prefix, fy? }` (`prefix` = 1–3 chars `[A-Za-z0-9-]`, uppercased; 400 if `!editable`, 409 on clash) |
+
+### Master Data (All scoped under `/companies/:cid`)
+| Method & Path | Query / Body (Exact Allowed Keys) |
+|---|---|
+| `GET /units` | `?baseUnitId=&isActive=true\|false` → `Unit[]` |
+| `POST /units` | `{ name, code, baseUnitId, factor }` |
+| `PATCH /units/:id` | `{ name?, code?, isActive? }` *(NEVER send `baseUnitId` or `factor`)* |
+| `GET /products` | `?search=&type=&gstPercent=&isActive=&trackBatch=&trackExpiry=&asOfDate=&expiringWithinDays=&limit=&offset=` (`search` matches name, SKU, HSN; items include `usedOnDocs`, `qtyOnHand`, `sellableQty`, `lotCount`, `hasExpiredLot`, `hasExpiringSoonLot` — last 5 are `null` for services) |
+| `POST /products` | `{ type, name, sku, unitId, hsn, gstPercent, trackBatch?, trackExpiry? }` |
+| `GET /products/:id` | `?asOfDate=&expiringWithinDays=` → `Product` (includes `usedOnDocs` & stock summary fields) |
+| `PATCH /products/:id` | `{ type?, name?, sku?, unitId?, hsn?, gstPercent?, trackBatch?, trackExpiry?, isActive? }` |
+| `GET /customers` | `?search=&isActive=&isCash=&limit=&offset=` → `{ items, total, limit, offset }` |
+| `POST /customers` | `{ name, phone?, address?, stateCode?, stateName?, gstin? }` *(NEVER send `isCash`)* |
+| `GET /customers/:id` | Single `Party` |
+| `PATCH /customers/:id` | `{ name?, phone?, address?, stateCode?, stateName?, gstin?, isActive? }` *(Cash customer: only `name`, `phone`, `address`)* |
+| `GET /suppliers` | `?search=&isActive=&limit=&offset=` → `{ items, total, limit, offset }` |
+| `POST /suppliers` | `{ name, phone?, address?, stateCode?, stateName?, gstin? }` |
+| `GET /suppliers/:id` | Single `Party` |
+| `PATCH /suppliers/:id` | `{ name?, phone?, address?, stateCode?, stateName?, gstin?, isActive? }` |
+| `GET /staff` | `?search=&isActive=true\|false&limit=&offset=` → `{ items, total, limit, offset }` |
+| `POST /staff` | `{ name, phone?, isActive? }` |
+| `GET /staff/:id` | Single `Staff` |
+| `PATCH /staff/:id` | `{ name?, phone?, isActive? }` |
+
+### Stock & Balances (`/companies/:cid`)
+| Method & Path | Query & Notable Fields |
+|---|---|
+| `GET /stock` | `?search=&isActive=&inStock=true\|false&limit=&offset=` |
+| `GET /stock/lots` | `?productId=&search=&sellableOn=YYYY-MM-DD&inStock=true\|false&expiryStatus=expired\|expiring_soon\|valid&asOfDate=YYYY-MM-DD&expiringWithinDays=1..365&limit=&offset=` (items include `expiryStatus`, `sourceType`, `sourceId`, `sourceDocNo`, `sourceDocDate`) |
+| `GET /customer-balances` | `?search=&nonZero=true\|false&limit=&offset=` |
+| `GET /customer-balances/:customerId` | `?asOfDate=YYYY-MM-DD` → returns `{ customerId, name, phone, isCash, balance, unappliedCredit, asOfDate, sameDayCreditAvailable, sales[], receipts[], creditNotes[] }` (`sameDayCreditAvailable` is `null` for non-cash customers) |
+| `GET /supplier-balances` | `?search=&nonZero=true\|false&limit=&offset=` |
+| `GET /supplier-balances/:supplierId` | Returns `{ supplierId, name, phone, balance, unappliedCredit, bills[], payments[], debitNotes[] }` |
+
+### Documents (`/companies/:cid`) — All follow `GET list`, `POST create (201)`, `GET :id`, `PATCH :id`, `DELETE :id` (draft only), `POST :id/post (200)`
+| Resource | List Filters | Create / Update Allowed Keys |
+|---|---|---|
+| `/opening-stocks` | `status`, `limit`, `offset` | `{ docDate, note?, lines?: [{ productId, unitId, qty, unitCost, hsn?, gstPercent?, batchNo?, expiryDate? }] }` *(allows past expiry dates)* |
+| `/purchase-bills` | `search`, `status`, `supplierId`, `fromDate`, `toDate`, `limit`, `offset` *(rows include `due`, `supplyType` — `null` on drafts)* | `{ supplierId, docDate, taxMode?, note?, creditToApply?, lines?: [{ productId, unitId, qty, rate, discountAmount?, hsn?, gstPercent?, batchNo?, expiryDate? }], payments?: [{ docDate?, mode, amount, note? }] }` *(refuses `expiryDate < docDate`)* |
+| `/payments` | `status`, `purchaseBillId`, `limit`, `offset` | `{ purchaseBillId, docDate, mode, amount, note? }` (update: `docDate`, `mode`, `amount`, `note`) |
+| `/debit-notes` | `status`, `purchaseBillId`, `limit`, `offset` | `{ purchaseBillId, docDate, note?, lines?: [{ purchaseLineId, qty, amount? }] }` |
+| `/sale-invoices` | `search`, `status`, `saleType`, `customerId`, `staffId`, `fromDate`, `toDate`, `limit`, `offset` *(rows include `due`, `supplyType` — `null` on drafts)* | `{ customerId, staffId?, docDate, saleType?, taxMode?, note?, creditToApply?, lines?: [{ productId, unitId, qty, rate, discountAmount?, gstPercent?, lotId? }], receipts?: [{ docDate?, mode, amount, note? }] }` |
+| `/receipts` | `status`, `saleInvoiceId`, `limit`, `offset` | `{ saleInvoiceId, docDate, mode, amount, note? }` (update: `docDate`, `mode`, `amount`, `note`) |
+| `/credit-notes` | `status`, `saleInvoiceId`, `limit`, `offset` | `{ saleInvoiceId, docDate, note?, lines?: [{ saleLineId, qty, amount? }] }` |
+
+### Print Read Endpoints (`/companies/:cid`)
+- `GET /sale-invoices/:id/print`
+- `GET /credit-notes/:id/print`
+- `GET /purchase-bills/:id/print`
+- `GET /debit-notes/:id/print`
+- `GET /receipts/:id/print`
+- `GET /payments/:id/print`
+
+---
+
+## 4. Phased Build Plan & Supervisor Checkpoints
+
+> **Instructions for Coding Agent:** Complete one phase cleanly, verify `npm run build` + `npx tsc --noEmit` + live behavior against `http://localhost:4000/mretail/api`, then pause or report status per phase for supervisor review. Tick boxes only when verified against the live API.
+
+### Phase 0 — Project Scaffold, Design Tokens & Core UI Kit
+- [x] Initialize React + TypeScript + Vite app in `client/` (preserving `client/docs-client/` and `client/ui-preview/`). Configure `vite.config.ts` with `port: 5173`.
+- [x] Set up Tailwind CSS, `Inter` + `JetBrains Mono` fonts, and CSS tokens matching `client/ui-preview/assets/app.css` + `@media print`.
+- [x] Build `src/lib/format.ts` (`formatINR`, `formatQty`, `formatDateShort`, `todayISO`) and `src/lib/gst.ts` (37 Indian GST state codes, Mod-36 GSTIN check-char validator, HSN 4/6/8 validator, client-side tax preview calculator matching `v1-db.md`).
+- [x] Build reusable primitives in `src/components/ui/`: `Button`, `Badge`, `Card`, `Input`, `Select`, `Switch`, `SegmentedControl`, `Modal`, `SlideOverDrawer`, `DataTable`, `Pagination`, `Toast`.
+- **Supervisor Checkpoint 0:** Confirm tokens match `ui-preview/`, zero build errors, `client/ui-preview/` untouched.
+
+### Phase 1 — Auth Client, MCS Session Redirect & Shop Context
+- [x] Build `src/api/http.ts` (`credentials: "include"`, `401` → Auth UI `?redirect=<absolute_url>`, `429` rate-limit handling, NestJS error message extraction).
+- [x] Implement `AuthGate` calling `GET /me` and `GET /companies`.
+- [x] Implement `ShopOnboardingPage` (when `companies.length === 0`) with live GSTIN + state validation and default tax modes.
+- [x] Implement `OperationsShell` (`244px` sidebar, Shop Switcher with GSTIN/State, `+ New Shop` modal, `Ctrl+K` Command Palette, user footer).
+- **Supervisor Checkpoint 1:** Verify logged-out redirect to Auth UI, logged-in shop creation, and multi-shop switching invalidating cached queries.
+
+### Phase 2 — Master Data: Company Settings, Document Series, Units, Products, Customers, Suppliers & Staff
+- [x] **Company Settings & Document Series (`/settings`):**
+  - Edit legal name, address, state, GSTIN, phone, default retail/wholesale tax modes (`PATCH /companies/:cid`).
+  - Manage Document Number Series (`GET /document-series?fy=`, `PATCH /document-series/:docType`): 1–3 char uppercase prefix, live `nextDocNo` preview, lock read-only when `editable === false`, confirm-before-save warning, 409 clash handling.
+- [x] **Units (`/units`):** Grouped base + derived pack units list, create derived unit, rename/deactivate unit (never sending `factor`/`baseUnitId` on PATCH).
+- [x] **Products (`/products`, `/products/new`, `/products/:id`):** Match `ui-preview/products.html` & `product-edit.html` exactly — search (name, SKU, HSN), filters (`type`, `gstPercent`, `isActive`, `trackBatch`, `trackExpiry`), server pagination, stock/expiry indicators directly from product response, slide-over **Stock Lots Inspector Drawer** (`GET /stock/lots?productId=...` with clickable `sourceDocNo` links), editorial two-column form with HSN/SAC validation, 5-slab GST picker, and locked-field UI driven directly by `usedOnDocs`.
+- [x] **Customers (`/customers`) & Suppliers (`/suppliers`):** Paginated lists, create/edit drawer with GSTIN check-char + state match, Cash Customer protections (`isCash` cannot deactivate or set GSTIN/state).
+- [x] **Staff (`/staff`):** Paginated list (`search`, `isActive`), create/edit drawer (`name`, `phone`, `isActive`), `View Sales` link to `/sales?staffId=...`, clean 409 duplicate active name handling.
+- **Supervisor Checkpoint 2:** Verify CRUD + deactivation on all 5 master modules against live API with zero 400 unknown-field errors.
+
+### Phase 3 — Opening Stock & Stock Explorer
+- [x] **Opening Stock (`/opening-stocks`, `/opening-stocks/new`, `/opening-stocks/:id`):** Draft list + editor (physical products only, base/derived units, batch/expiry conditional requirements), `Save Draft`, `Delete Draft`, `Post` + read-only lots view after post.
+- [x] **Stock Explorer (`/stock`):** Two tabs — `By Product` (`GET /stock`) and `By Lot` (`GET /stock/lots` with `inStock`, `sellableOn`, `search`, expired visual badges).
+- **Supervisor Checkpoint 3:** Post an opening stock entry and confirm lots appear immediately in Stock Explorer and Product Lot Drawer.
+
+### Phase 4 — Purchases: Purchase Bills, Payments & Debit Notes
+- [x] **Purchase Bills (`/purchases`, `/purchases/new`, `/purchases/:id`):** List with `search`, `status`, `supplierId`, `fromDate`, `toDate`, displaying `supplyType` and remaining `due` (render `Draft` / `—` when `null`, never `Settled`); bill editor with supplier picker, `taxMode`, lines with derived units + batch/expiry + HSN/GST overrides (**validate inline that `expiryDate >= docDate`** — purchase bills refuse expired stock), live Intra/Inter GST preview, **Apply Supplier Credit** (`GET /supplier-balances/:supplierId`), inline draft payments, `Save Draft`, `Delete Draft`, `Post`.
+- [x] **Payments (`/payments`):** Standalone payment list & create/post flow against a posted bill with due-cap validation.
+- [x] **Debit Notes (`/debit-notes`, `/debit-notes/new`):** Create against a posted purchase bill; support both goods return (`qty > 0`, lot qty reduced) and price/tax cut (`qty = 0`, `amount > 0`, no stock change).
+- **Supervisor Checkpoint 4:** Post a part-paid purchase bill, post a standalone payment, and post both a goods-return and qty-0 debit note.
+
+### Phase 5 — Sales POS, Sale Invoices, Receipts & Credit Notes
+- [x] **Sales POS (`/pos` and `/sales/:id/edit`):** Match `ui-preview/pos.html` closely in Focused POS Shell:
+  - `Retail | Wholesale` toggle (auto-sets tax mode), independent `GST Inclusive | Exclusive` toggle, `Customer` selector (defaulting to Cash customer), **optional `Staff` selector** (active staff only + inactive-staff warning on resumed drafts).
+  - Keyboard-first product search (`F2`) + collapsible Quick Shelf.
+  - **Lot Picker Modal** for batch-tracked products (`GET /stock/lots?productId=...&inStock=true&asOfDate=<docDate>`, nearest expiry suggested, expired lots disabled).
+  - Non-batch auto-FIFO allocation review after `Save Draft` + graceful re-save prompt if post reports lot reallocation changed totals.
+  - Line unit conversion (`qty × factor`), editable selling rate (never copied from cost), pre-tax line discount, overridable GST % with override indicator.
+  - Settlement Dock: live tax breakdown (`CGST+SGST` or `IGST`), Round-off, Grand Total, **Apply Customer Credit / Counter Exchange Credit** (via `GET /customer-balances/:customerId?asOfDate=<docDate>` reading `unappliedCredit` or Cash `sameDayCreditAvailable`), split draft receipts (`Cash`/`UPI`/`Bank` + `Exact` buttons), Walk-in Cash full-payment guard, `Save Draft` & `Post & Print`.
+- [x] **Sale Invoices List (`/sales`) & Posted Detail (`/sales/:id`):** Filter by `search`, `status`, `saleType`, `customerId`, **`staffId`**, `fromDate`, `toDate`; display `supplyType` and remaining `due` (render `Draft` / `—` when `null`); actions for `Resume Draft`, `View`, `Record Receipt`, `Create Credit Note`, `Print`.
+- [x] **Receipts (`/receipts`):** Standalone receipt create/post capped at invoice remaining due.
+- [x] **Credit Notes (`/credit-notes`):** Goods return (`qty > 0`, lot stock restored) & price/tax cut (`qty = 0`, `amount > 0`) against a posted sale invoice.
+- **Supervisor Checkpoint 5:** Test walk-in cash sale (blocked when unpaid, succeeds when exact), wholesale inter-state IGST credit sale with staff assigned, batch lot pick, auto-FIFO multi-lot split, counter exchange credit, standalone receipt, and credit note.
+
+### Phase 6 — Balances & Party Ledgers
+- [x] **Customer Balances (`/customers` balance view + `/customers/:id`):** Powered by `GET /customer-balances` and `GET /customer-balances/:id` showing net balance, unapplied credit, and underlying posted invoices (with due), receipts, and credit notes + inline `Record Receipt` modal.
+- [x] **Supplier Balances (`/suppliers` balance view + `/suppliers/:id`):** Symmetric view powered by `GET /supplier-balances` and `GET /supplier-balances/:id` + inline `Record Payment` modal.
+- **Supervisor Checkpoint 6:** Confirm customer/supplier balances reconcile after invoices, receipts, payments, credit notes, and debit notes.
+
+### Phase 7 — Browser Print Templates (All 6 Printable Types)
+- [x] Implement clean A4 `@media print` views powered by `/print` endpoints for:
+  1. Sale Invoice (includes GSTIN, HSN/SAC, Taxable, CGST/SGST or IGST, Round-off, Staff Name if present)
+  2. Credit Note (includes source invoice no)
+  3. Purchase Bill
+  4. Debit Note (includes source bill no)
+  5. Receipt Voucher
+  6. Payment Voucher
+- [x] Wire `Print` triggers on POS post modal, document detail pages, and list rows.
+- **Supervisor Checkpoint 7:** Verify browser print preview renders cleanly with zero app chrome and accurate GST totals.
+
+### Phase 8 — Dashboard Overview & Final Polish
+- [x] Implement Dashboard (`/`) matching `client/ui-preview/index.html` wired directly to `GET /companies/:cid/dashboard` (period KPIs, "as of now" receivables/payables, negative `netLiability` as ITC carry-forward, zero-filled 14-day chart `series`, `lotAlerts`, `draftCounts`, `recentDocuments`, plus top receivables with inline Receipt modal).
+- [x] Wire `Ctrl+K` Command Palette across pages, verify IST date handling everywhere, test responsive behavior at `1440px`, `1280px`, and `768px`, audit all loading/empty/error/429 states.
+- **Supervisor Checkpoint 8 (Final Sign-Off):** Full end-to-end walkthrough of `backend/docs/v1-steps.md` Client checklist; verify `npx tsc --noEmit` and `npm run build` pass cleanly.
+
+---
+
+## 5. Coding Agent Reporting & Supervision Protocol
+
+**Do NOT create separate status/report markdown files.** Use this file (`client/docs-client/02-implementation-steps.md`) as the single source of truth:
+
+1. **Tick checkboxes (`- [x]`)** in Section 4 **only after** `npx tsc --noEmit`, `npm run build`, and live verification against `http://localhost:4000/mretail/api` pass.
+2. **After completing each phase (or if blocked), append one concise entry** under `### Phase Handoff Log` below using this exact template:
+
+```markdown
+#### Phase X — <Title> (<Status: Ready for Review | Blocked>)
+- **Files added/changed:** `src/...`
+- **Checks run:** `npx tsc --noEmit` (pass), `npm run build` (pass), live checks performed (...)
+- **Notes / deviations / blockers:** (brief bullet or "None")
+- **Supervisor review:** _(pending)_
+```
+
+3. **Do not start the next phase if a blocker affects API contracts or visual tokens**; flag it under `Notes / deviations / blockers` for supervisor sign-off.
+4. The supervisor will review the actual code + UI, fill in `Supervisor review:` (Approved / Changes requested), and note any fixes to apply before continuing.
+
+### Phase Handoff Log
+
+_(Coding agent appends entries here, oldest first.)_
+
+#### Phase 0 — Project Scaffold, Design Tokens & Core UI Kit (Ready for Review)
+- **Files added/changed:** `client/package.json`, `vite.config.ts`, `index.html`, `src/index.css`, `src/lib/format.ts`, `src/lib/gst.ts`, `src/components/ui/ui.tsx`, `src/components/ui/Toast.tsx`
+- **Checks run:** `npx tsc --noEmit` (pass), `npm run build` (pass). `client/ui-preview/` and `client/docs-client/` were not rewritten except this handoff.
+- **Notes / deviations / blockers:** Tailwind v4 via `@tailwindcss/vite`, tokens copied from `ui-preview/assets/app.css`. GST state list is the 37 codes 01–24 and 26–38 (25 merged into 26).
+- **Supervisor review:** **Changes requested (Iteration 1).** Build (`tsc`, `vite build`), tokens, `strictPort: 5173`, IST `todayISO`, Mod-36 GSTIN, and tax math are clean. **Must fix:** (1) `src/components/ui/ui.tsx:60-71` hardcodes `w-full` inside `inputClass` so passing `className="w-auto"` on `Select`/`Input` gets overridden by Tailwind v4 cascade — verified visually on `/products` and `/pos` where every toolbar select stacks full-width vertically! Make `w-full` conditional/default only when no width class is passed (or add `fullWidth?: boolean` / `className` override). (2) `src/features/pickers.tsx`: `ProductSearch` needs click-outside/Escape close + Arrow/Enter keyboard selection; `PartySelect` renders `"Cash · Cash"` when `party.name === "Cash"` and hard-caps at `limit: 50` with no search.
+
+#### Phase 0 — Project Scaffold, Design Tokens & Core UI Kit (Ready for Review) — Iteration 2
+- **Files added/changed:** `src/components/ui/ui.tsx`, `src/features/pickers.tsx`
+- **Checks run:** `npx tsc --noEmit` (pass), `npm run build` (pass). Live at 1440px: `/products` toolbar selects sit on one row (Type 95px, GST 101px, Tracking 131px, Active 90px, all `top: 101`). `/pos` date, customer, and staff controls sit inline (`w-auto`, widths 142 / 179 / 110). Product search Enter on "para" opened the lot picker for Paracetamol. Supplier search on `/purchases/new` filters ("Hygiene" → Karnataka Hygiene Distributors), ArrowDown + Enter selects Pune Pharma Agency, Escape and an outside mousedown close the list.
+- **Notes / deviations / blockers:** `Input` / `TextArea` / `Select` apply `w-full` only when the caller did not pass `w-`, `min-w-`, or `max-w-`. `PartySelect` is a searchable combobox (limit 20 per query, not a 50-row cap). A party named Cash is labeled "Cash"; any other cash party is "Name · Cash". The POS header still uses its own `<Select>` and still shows "Cash · Cash" — that control is in `PosPage.tsx`, so it is left for the Phase 5 review.
+- **Supervisor review:** **Approved (Iteration 2).** Verified `tsc --noEmit` + `vite build` pass and confirmed visually at 1440px: `/products` toolbar selects sit cleanly on one row (`top: 101`, widths 95/101/131/90), and `PartySelect` on `/purchases/new` filters live, highlights active option, and selects with `Enter` + closes cleanly. Non-blocking micro-note (can fold in anytime): also call `close()` on `Tab` in `ProductSearch`/`PartySelect` so tabbing out dismisses the listbox without needing a click. Clear to proceed to **Phase 1**.
+
+#### Phase 1 — Auth Client, MCS Session Redirect & Shop Context (Ready for Review)
+- **Files added/changed:** `src/api/http.ts`, `src/api/auth.ts`, `src/api/companies.ts`, `src/features/auth/AuthGate.tsx`, `src/lib/shop-context.tsx`, `src/components/layout/shell.tsx`
+- **Checks run:** `npx tsc --noEmit` (pass), `npm run build` (pass). Live: `GET /health` ok; unauthenticated `GET /me` is 401; signed-in browser session loaded shops and the operations shell.
+- **Notes / deviations / blockers:** 401 redirects to `${VITE_AUTH_UI_URL}?redirect=<absolute url>`. Logged-out redirect was not replayed in the browser because that session already had a cookie.
+- **Supervisor review:** **Approved with minor polish (Iteration 1).** `http.ts` (`credentials: "include"`, 401 redirect, 429 toast), shop-context invalidation, and shell layout look great. Minor: add a Retry button on `BootScreen` error state (`AuthGate.tsx:55`) and fix `PartySelect` / toolbar width bug above.
+
+#### Phase 1 — Auth Client, MCS Session Redirect & Shop Context (Ready for Review) — Iteration 2
+- **Files added/changed:** `src/features/auth/AuthGate.tsx`
+- **Checks run:** `npx tsc --noEmit` (pass), `npm run build` (pass). Live: a one-shot `500` on `GET /companies` replaced the shell with "Simulated shop list failure" and a Retry button. While the refetch was in flight the button read "Retrying" and was disabled. After Retry the dashboard returned (receivables ₹5,573). The toolbar width and `PartySelect` fixes from Phase 0 Iteration 2 cover the other note.
+- **Notes / deviations / blockers:** The failure was injected in the browser for this check and then removed. A real `401` still redirects to the auth UI and does not show Retry, because that request never settles.
+- **Supervisor review:** **Approved (Iteration 2).** Verified `AuthGate.tsx` handles both `me.isError` and `companies.isError` with a clean `Retry` / disabled `Retrying` state while keeping `401` redirect flicker-free (`http.ts` unsettled promise), `ShopProvider` clears shop-scoped cache on switch, and `tsc --noEmit` + `vite build` pass. Clear to proceed to **Phase 2**.
+
+#### Phase 2 — Master Data (Ready for Review)
+- **Files added/changed:** `src/features/settings/CompanySettingsPage.tsx`, `src/features/units/UnitsPage.tsx`, `src/features/products/ProductsPages.tsx`, `src/features/parties/PartiesPages.tsx`, `src/features/staff/StaffPage.tsx`
+- **Checks run:** `npx tsc --noEmit` (pass), `npm run build` (pass). Live: products list rendered stock and HSN from the API; settings showed FY 2026-27 series with locked prefixes.
+- **Notes / deviations / blockers:** Create/update/deactivate was not posted against the demo shop in this pass.
+- **Supervisor review:** **Changes requested (Iteration 1).** (1) Fix render-phase `setState` in `ProductEditPage`, `PartyDrawer`, `StaffDrawer`, `UnitDrawer`, and reset `StaffDrawer`/`UnitDrawer` key on close so reopening "New" does not keep stale values. (2) Guard against empty `{}` `PATCH` in `StaffDrawer` & `PartyDrawer` (backend returns 400 `"No fields to update"`). (3) Products visual fidelity vs `ui-preview/products.html` & `product-edit.html`: add quick-filter tabs (`All / Physical / Services / Expiring`), row-level `Archive / Restore`, and on `ProductEditPage` right rail add Derived Pack Units table + inline `+ New pack unit` and Stock Lots mini-ledger. (4) Run live CRUD verification.
+
+#### Phase 2 — Master Data (Ready for Review) — Iteration 2
+- **Files added/changed:** `src/features/products/ProductsPages.tsx`, `src/features/parties/PartiesPages.tsx`, `src/features/staff/StaffPage.tsx`, `src/features/units/UnitsPage.tsx`
+- **Checks run:** `npx tsc --noEmit` (pass), `npm run build` (pass). Live at 1440px: product tabs sit on one row. Expiring returned Paracetamol 500mg. Its editor showed pack `STRIP10` (factor 10), the stock-lot rail (expired `PCM-OLD` plus later lots), and document behaviour. Created `Phase2 Check` / `P2CHK1204`, renamed it, archived it, restored it, and archived it again (it is inactive). Added pack `Phase2 carton` / `P2CTN` factor 12, then deactivated it. Created staff `Phase2 Clerk`, then deactivated them. Reopening New staff after typing and closing was blank. Saving staff and Anita Desai with no edits showed "No fields to update" and did not call the API.
+- **Notes / deviations / blockers:** The product list API has no expiry query, so the Expiring tab filters `hasExpiredLot` / `hasExpiringSoonLot` on the first 100 physical products and says so if the catalog is larger. Drawers remount from a `key` (`closed` / `create` / record id) instead of calling `setState` during render.
+- **Supervisor review:** **Approved (Iteration 2).** Verified `tsc --noEmit` + `vite build` pass, code audit confirms zero render-phase `setState` (`key`-remounted drawers and `ProductEditor`), clean empty-PATCH guards across `StaffDrawer`, `PartyDrawer`, `UnitDrawer`, and `ProductEditor`, and live CRUD checks completed. Visually verified at 1440px: `/products` quick-filter tabs + row-level `Archive`/`Restore`, and `/products/:id` Derived Pack Units + `+ New pack unit` + right-rail `Document behaviour`, `Stock lots` (expired row tint + badge), and `Catalog status` match `ui-preview/` cleanly. Clear to proceed to **Phase 3**.
+
+#### Phase 3 — Opening Stock & Stock Explorer (Ready for Review)
+- **Files added/changed:** `src/features/opening-stock/OpeningStockPages.tsx`, `src/features/stock/StockExplorerPage.tsx`, `src/api/opening-stock.ts`, `src/api/stock.ts`
+- **Checks run:** `npx tsc --noEmit` (pass), `npm run build` (pass). Screens are wired; no new opening stock was posted.
+- **Notes / deviations / blockers:** None beyond the missing post walkthrough.
+- **Supervisor review:** **Changes requested (Iteration 1).** (1) `OpeningStockEditPage:97` hydrates draft product names from `listProducts(..., limit: 50)` which breaks if >50 physical products or if a line used a derived unit before products resolve — fetch missing product IDs via `getProduct` like POS does. (2) `OpeningStockEditPage:264` displays raw `row.unitCost` instead of `formatINR(row.unitCost)` in "Lots created". (3) Support `?tab=lots&expiryStatus=expired` query params in `StockExplorerPage` so Dashboard alert links deep-link cleanly. (4) Run live draft → post walkthrough.
+
+#### Phase 3 — Opening Stock & Stock Explorer (Ready for Review) — Iteration 2
+- **Files added/changed:** `src/features/opening-stock/OpeningStockPages.tsx`, `src/features/stock/StockExplorerPage.tsx`
+- **Checks run:** `npx tsc --noEmit` (pass), `npm run build` (pass). Live on `TEST M3RT Company` (Karnataka, 29): a new draft with `TEST M5RC C3 Expiry A` (4 pcs, cost 25, expiry 2026-12-20) was saved, reopened (product name, unit, and expiry field came back from the server), and posted as `OS/2026-27/0009`. "Lots created" shows `₹25.00`. The lot appears in `/stock?tab=lots` (source `OS/2026-27/0009`) and in the product's Stock lots list (as "Unbatched 4 PCS"). `/stock?tab=lots&expiryStatus=expiring_soon` opens By lot with that filter applied.
+- **Notes / deviations / blockers:**
+  - Iteration 1 fixes: (1) reopened drafts load each product by id with `getProduct` (the 50-row list is gone). The form still copied the document into state during render; Iteration 3 removes that. (2) "Lots created" cost uses `formatINR`. (3) `/stock` reads `tab=lots` and `expiryStatus` (`expired`, `expiring_soon`, `valid`), so dashboard links can use them.
+  - Not tested live: a batch-tracked product. The test shop has no batch-tracked product, so the batch input on reopen is verified by code only.
+  - Shop default: the client opens on the first shop in the list, which is Demo Medical Store 6660. I searched for a product there by mistake and got "No products", and I saved nothing in Demo. Supervisor: decide whether the client should remember the last shop.
+- **Supervisor review:** Superseded by Iteration 3 below (which also removes render-phase `setState`). Confirmed shop persistence already works via `mretail.companyId`.
+
+#### Phase 3 — Opening Stock & Stock Explorer (Ready for Review) — Iteration 3
+- **Files added/changed:** `src/features/opening-stock/OpeningStockPages.tsx`
+- **Checks run:** `npx tsc --noEmit` (pass), `npm run build` (pass). The client on `http://localhost:5173/opening-stocks` stopped at "Failed to fetch" because nothing is listening on port 4000, so posted `OS/2026-27/0009` was not reopened in the browser. No new document was posted.
+- **Notes / deviations / blockers:** The page waits for the opening-stock document and a `getProduct` call per line, then mounts the editor with that data as its initial state. Nothing is written into state during render. The editor's key is the document id plus status, so posting remounts the read-only lots view from the server response. A failed product fetch shows the error instead of leaving the row on "Loading product…". Batch-tracked reopen is still verified by code only. The last shop is already remembered (`mretail.companyId`); the client falls back to the first shop only when nothing valid is stored.
+- **Supervisor review:** **Approved (Iteration 3).** Verified `tsc --noEmit` + `vite build` pass and live-tested against port 4000 on Demo Medical Store: (1) `/stock?tab=lots&expiryStatus=expired` opens By lot pre-filtered to `Expired` and shows `Paracetamol 500mg` (`OS/2026-27/0001`). (2) Clicking into `OS/2026-27/0001` cleanly hydrates all 5 lines via `useQueries(getProduct)` with zero render-phase `setState`, preserves derived pack unit `STRIP10` (`20 × 10 = 200` base qty) with full unit family (`PCS`, `P2CTN`, `STRIP10`), renders batch/expiry inputs for tracked items (`PCM-A`, `PCM-OLD`, `SYR-1`) and `—` for untracked items, and formats all "Lots created" costs via `formatINR` (`₹55.00`, `₹1.20`, `₹1.50`, `₹40.00`, `₹45.00`). Non-blocking micro-notes (can fold in anytime): add `disabled={post.isPending}` on the `Post` button, clear `setError(null)` on save/post, invalidate `["opening", companyId]` + `["stock", companyId]` + `["lots", companyId]` on post, and render `<ErrorBanner>` on `ByLot` error. Clear to proceed to **Phase 4**.
+
+#### Phase 4 — Purchases, Payments & Debit Notes (Ready for Review)
+- **Files added/changed:** `src/features/purchases/PurchasePages.tsx`, `src/api/purchases.ts`
+- **Checks run:** `npx tsc --noEmit` (pass), `npm run build` (pass). Live dashboard already showed posted purchase, payment, and debit-note rows.
+- **Notes / deviations / blockers:** Expiry-before-bill-date is highlighted before save. No new bill was posted.
+- **Supervisor review:** **Changes requested (Iteration 1).** **Critical bugs:** (1) `DebitNoteEditPage:492` never hydrates `docDate`, `note`, or `lines` when opening an existing draft (`/debit-notes/:id`), leaving draft editing blank; posted debit note also lacks line-item detail. (2) `PurchaseBillEditPage:132, 344` reloads drafts with hardcoded `supplier.stateCode: null` (breaks inter-state IGST preview), guesses `trackBatch`/`trackExpiry` from `Boolean(line.batchNo/expiryDate)` (hides inputs when blank!), and sets `product.unitId = line.unitId` (breaks derived-unit dropdown family) — fetch real `getSupplier` + `getProduct` records. (3) Purchase lines table has no HSN input column (required for HSN override). (4) `postedDue()` (`PurchasePages.tsx:329`) ignores posted Debit Notes when calculating remaining due. (5) `PurchaseBillsPage` is missing `?supplierId=` filter. (6) `PaymentsPage:413` renders a detached floating bottom bar instead of placing the posted-bill selector inside a single clean modal.
+
+#### Phase 4 — Purchases, Payments & Debit Notes (Ready for Review) — Iteration 2
+- **Files added/changed:** `src/features/purchases/PurchasePages.tsx`, `src/features/settlement.tsx`
+- **Checks run:** `npx tsc --noEmit` (pass), `npm run build` (pass). Live on the current shop: reopened `PB/2026-27/0006` shows HSN `3004`, unit family `PCS` / `P2CTN` / `STRIP10`, batch `M3RT-PB`, expiry `2028-06-30`, and due `₹27.00` (₹42 − ₹10 payment − ₹5 debit note). Posted `DN/2026-27/0004` shows a price-cut line (qty 0, taxable ₹5.00, GST 5%, line total ₹5.25). A new debit-note draft against that bill saved a ₹1 price cut, reloaded with the note, mode, and amount, then was deleted. An empty purchase draft for Karnataka Hygiene Distributors reloaded as IGST and was deleted. `/payments` Record payment is one modal; choosing `PB/2026-27/0006` fills remaining due and amount `₹27.00`. Supplier filter on `/purchases` narrowed the list to `PB/2026-27/0002` (Pune Pharma Agency). Nothing new was posted.
+- **Notes / deviations / blockers:** The bill editor and debit-note editor wait for `getSupplier` / `getProduct` / the purchase bill, then mount with that data as initial state. Nothing is written into state during render. Remaining due prefers the supplier ledger bill `due` (payments + posted debit notes + credit applied) and falls back to the same subtraction. Record payment stays disabled while that due is still loading, and when due is 0. The payment modal resets its amount when the chosen bill changes.
+- **Supervisor review:** **Approved (Iteration 2).** Verified `tsc --noEmit` + `vite build` pass and audited `PurchasePages.tsx` + `settlement.tsx` line-by-line + visually verified the new single `Record payment` modal on `/payments`. All 6 Iteration 1 blockers are cleanly fixed: (1) `DebitNoteEditPage` hydrates existing drafts via `note` + `bill` + `noteLines()` and `DebitNotePosted` renders full line-item breakdown; (2) `PurchaseBillEditPage` fetches real `getSupplier` + `useQueries(getProduct)` with zero render-phase `setState`, preserving `supplier.stateCode` (IGST), real `trackBatch`/`trackExpiry`, and base-unit family; (3) HSN column added & validated; (4) remaining `due` accounts for posted Debit Notes (preferring ledger `due`, falling back to subtraction) and shows posted Debit Notes card; (5) `?supplierId=` filter added with `PartySelect` + clear; (6) `PaymentsPage` uses a single clean modal (`leading` + `resetKey` + `beforeSubmit`) and `SettlementModal` no longer calls `setState` during render. Non-blocking micro-notes: add `disabled={post.isPending}` on `Post bill` and clear `setError(null)` on save/post success. Clear to proceed to **Phase 5**.
+
+#### Phase 5 — Sales POS, Invoices, Receipts & Credit Notes (Ready for Review)
+- **Files added/changed:** `src/features/sales/PosPage.tsx`, `src/features/sales/SalesPages.tsx`, `src/api/sales.ts`
+- **Checks run:** `npx tsc --noEmit` (pass), `npm run build` (pass). Live: `/pos` opened on Demo Medical Store with the cash customer in the list, retail/wholesale and GST toggles, and the quick shelf.
+- **Notes / deviations / blockers:** Walk-in post, lot pick, and FIFO re-save were not executed against the API.
+- **Supervisor review:** **Changes requested (Iteration 1).** **Critical bugs:** (1) `PosPage:230, 380` `Post & print` posts the server draft WITHOUT saving unsaved local edits (track `dirty` and auto-save before posting, pausing if FIFO split occurred), and `Ctrl+Enter` listener (`PosPage:241`) has no dependency array and skips `cashBlocked || staffInactive` guards. (2) `PosPage:107` `gstOverridden` evaluates `line.gstPercent !== line.gstPercent` (always `false` when `lotId` is set), silently wiping GST overrides on draft re-save. (3) Add `Delete draft` action on POS drafts, reset `credit` to `"0"` on customer switch, auto-switch `taxMode` on Retail↔Wholesale until explicitly toggled by user (not locked on draft load), and guard overpayment / display balance-on-credit for named customers. (4) POS UI gaps vs `ui-preview/pos.html`: add right-aligned `Line Total` column, clickable Lot switcher pill on batch lines, expired-lot highlight on `docDate` change, empty-state row copy, and enrich Quick Shelf tiles with price + sellable stock (include services too). (5) `CreditNoteEditPage:248` never hydrates existing draft `/credit-notes/:id` (opens blank) and posted view lacks line breakdown. (6) `SaleInvoiceDetailPage:95` `due` omits posted Credit Notes. (7) `ReceiptsPage:175` detached invoice selector below table — move inside modal.
+
+#### Phase 5 — Sales POS, Invoices, Receipts & Credit Notes (Ready for Review) — Iteration 2
+- **Files added/changed:** `src/features/sales/PosPage.tsx`, `src/features/sales/SalesPages.tsx`, `src/features/settlement.tsx`
+- **Checks run:** `npx tsc --noEmit` (pass), `npm run build` (pass). Live on Demo Medical Store: `/pos` empty-state copy, quick shelf tiles with GST % and sellable qty (services included; zero-stock physical tiles disabled), lot picker with expired `PCM-OLD` disabled, clickable `PCM-A` lot pill, right-aligned line total ₹10.00, and "Expired for this date" after the invoice date moved past the lot expiry. Wholesale switched the tax mode to GST exclusive. A Basmati draft saved with GST overridden from 5% to 12% reloaded on `/sales/:id/edit` still at 12%, then was deleted. Walk-in `Post & print` stayed disabled with no receipt. `INV/2026-27/0017` detail Due is ₹15.00 (total ₹100, posted `CN/2026-27/0005` ₹5). That posted credit note shows its price-cut line. A ₹1 price-cut credit-note draft against the same invoice reloaded with the date, note, mode, and amount, then was deleted. `/receipts` Record receipt is one modal; choosing `INV/2026-27/0017` filled remaining due and amount ₹15.00, then the modal was closed. Nothing new was posted.
+- **Notes / deviations / blockers:** Products have no selling price, so shelf tiles show GST % and sellable qty, or "Service", rather than a rupee price. The cash party is labeled "Cash". Post saves unsaved edits first and stops without posting when a FIFO split changes the line count; that split was not produced live. Named customers show "Balance on credit". Bengaluru Clinic previewed as IGST. The apply-credit field only renders when unapplied credit is above zero, so the customer-switch reset was not typed against a live balance. The credit-note and sale editors wait for the document, then mount with that data as initial state.
+- **Supervisor review:** **Approved (Iteration 2).** Verified `tsc --noEmit` + `vite build` pass, audited `PosPage.tsx` + `SalesPages.tsx` + `settlement.tsx`, and visually verified `/pos` at 1440px (zero overflow `scrollWidth: 1440`, single-row controls, `"Cash"` label without duplication, rich quick-shelf tiles with GST % + sellable qty / Service + disabled 0-stock tiles, empty-state copy, right-aligned `Total` column, clickable lot pill, expired-lot highlight). All 7 Iteration 1 blockers are resolved: dirty auto-save before post with FIFO-split pause, guarded `Ctrl+Enter` with clean deps, preserved GST overrides on reload, `Delete` draft button, customer-switch credit reset, smart `taxTouched` on loaded drafts, named-customer `Balance on credit` + overpayment block, `CreditNoteEditPage` draft hydration & `CreditNotePosted` line breakdown, `SaleInvoiceDetailPage` due subtracting posted Credit Notes, and single-modal `ReceiptsPage`. Non-blocking micro-notes (fold in during Phase 8 polish or anytime): (1) In `PosPage.tsx:270-283`, if `Save & post` creates a brand-new draft (`!id`) and `postSaleInvoice` then fails (e.g. validation/expiry/resave error), navigate to `/sales/${saved.id}/edit` (or retain `saved.id`) so a retry updates that draft instead of creating a duplicate; (2) guard `F8` with `if (readOnly) return;`; (3) gate `SaleInvoiceDetailPage:120` `Record receipt` button on `dueKnown` while ledger/credit-notes load. Clear to proceed to **Phase 6**.
+
+#### Phase 6 — Balances & Party Ledgers (Ready for Review)
+- **Files added/changed:** `src/features/parties/PartiesPages.tsx`, `src/api/balances.ts`, `src/features/settlement.tsx`
+- **Checks run:** `npx tsc --noEmit` (pass). Live dashboard receivables ₹5,573 and payables ₹1,773 match `GET /dashboard`.
+- **Notes / deviations / blockers:** Receive on the dashboard opens the first posted invoice that still has a due.
+- **Supervisor review:** **Changes requested (Iteration 1).** (1) `PartiesPages:49` balance lookup only fetches `limit: 50, offset: 0` so page 2+ shows `"—"` — fetch balances matching current filter/search or by visible party IDs. (2) `CustomerDetailPage:287` passes literal `"invoice"` as receipt modal label instead of the actual `docNo` and omits `receiptTotal` / `creditNoteTotal` / `creditApplied` columns. (3) Fix render-phase `setState` in `SettlementModal:88`.
+
+#### Phase 6 — Balances & Party Ledgers (Ready for Review) — Iteration 2
+- **Files added/changed:** `src/features/parties/PartiesPages.tsx`
+- **Checks run:** `npx tsc --noEmit` (pass), `npm run build` (pass). Live on Demo Medical Store: every customer and supplier row shows a rupee balance, including ₹0.00. Searching the Bengaluru Clinic GSTIN (which the balance list does not search) still shows ₹448.00. `TEST M3RT Cust27` invoices show receipts, credit notes, and applied credit: `INV/2026-27/0017` is ₹100 − ₹80 − ₹5 = due ₹15, and the net balance is ₹165. Record receipt opens as "Record receipt · INV/2026-27/0017" with amount ₹15.00, then was closed. `TEST M3RT Sup27` shows `PB/2026-27/0006` as ₹42 − ₹10 payments − ₹5 debit note = due ₹27, matching the net balance. Record payment opens as "Record payment · PB/2026-27/0006" and was closed. Nothing was posted.
+- **Notes / deviations / blockers:** Balance cells are filled from the parties on the current page. The list is read in pages of 100 under the same search, and any row the list does not return (a GSTIN-only match, or a page past the old 50-row cap) is loaded by its own id. This shop has 9 customers and 7 suppliers, so a second list page was not available. `SettlementModal` already resets date, mode, amount, and note in an effect when it opens or the document changes, so nothing is written during render. Supplier bills show the same breakdown as customer invoices: payments, debit notes, and applied credit.
+- **Supervisor review:** **Approved (Iteration 2).** Verified `tsc --noEmit` + `vite build` pass and audited `PartiesPages.tsx` + `balances.ts` + `settlement.tsx`. All 3 Iteration 1 items are cleanly fixed: (1) `balancesForIds` resolves every visible row on the current page (paginating balance list by 100 + per-ID fallback for GSTIN-only matches / inactive parties / page 2+) with error banner and `₹0.00` handling; (2) `CustomerDetailPage` header `Record receipt` passes `sale.docNo` instead of literal `"invoice"`, and both `CustomerDetailPage` and `SupplierDetailPage` display the full settlement breakdown (`Receipts`/`Payments`, `Credit notes`/`Debit notes`, `Applied`, `Due`); (3) `SettlementModal` uses `useEffect` with zero render-phase `setState`. Non-blocking micro-note: render `<ErrorBanner>` on `ledger.isError` in `SupplierDetailPage` (matching `CustomerDetailPage`). Clear to proceed to **Phase 7**.
+
+#### Phase 7 — Browser Print Templates (Ready for Review)
+- **Files added/changed:** `src/features/print/PrintPage.tsx`, `src/api/prints.ts`, `src/index.css` print rules
+- **Checks run:** `npx tsc --noEmit` (pass), `npm run build` (pass). Print preview was not opened in the browser.
+- **Notes / deviations / blockers:** Route is `/print/:kind/:id` for the six print endpoints.
+- **Supervisor review:** **Changes requested (Iteration 1).** Add `GST %` and `Discount` columns to tax document lines (`PrintPage.tsx:100`), apply `tabular-nums` to all print amounts/totals, and visually verify print preview (`@media print`) on at least one Tax Invoice and one Receipt.
+
+#### Phase 7 — Browser Print Templates (Ready for Review) — Iteration 2
+- **Files added/changed:** `src/features/print/PrintPage.tsx`, `src/index.css`
+- **Checks run:** `npx tsc --noEmit` (pass), `npm run build` (pass). Print media on `INV/2026-27/0017`: white page, Back and Print hidden, line columns include Discount ₹0.00 and GST % 18, taxable ₹84.75, CGST ₹7.63, SGST ₹7.62, grand total ₹100.00. Amount cells compute as `tabular-nums`. Print media on `RCT/2026-27/0008`: white page, no app chrome, amount ₹80.00 against `INV/2026-27/0017` (₹100.00), also `tabular-nums`.
+- **Notes / deviations / blockers:** Tax-document lines now show Discount and GST % beside the existing rate, taxable, CGST/SGST or IGST, and line total. The printed page background is white, and the on-screen paper shadow is dropped in print. This invoice line has no discount, so that column is ₹0.00. Nothing was posted.
+- **Supervisor review:** **Approved (Iteration 2).** Verified `tsc --noEmit` + `vite build` pass, audited `PrintPage.tsx` + `prints.ts` + `index.css`, and visually confirmed `@media print` on a live Tax Invoice (`INV/2026-27/0017` / `SaleInvoice`): pure white sheet with zero app chrome (`Back`/`Print` hidden, `print:shadow-none`), full GST table columns (`Item`, `HSN`, `Qty`, `Rate`, `Discount`, `Taxable`, `GST %`, `CGST`/`SGST` or `IGST`, `Total`), and `tabular-nums` across all line amounts, totals, and voucher figures. Clear to proceed to **Phase 8** (Dashboard & Final Polish — final phase!).
+
+#### Phase 8 — Dashboard & Final Polish (Ready for Review)
+- **Files added/changed:** `src/features/dashboard/DashboardPage.tsx`, `src/App.tsx`, command palette in `src/components/layout/shell.tsx`
+- **Checks run:** `npx tsc --noEmit` (pass), `npm run build` (pass). Live `/` showed Today KPIs, 14-day chart through 04 Dec 2026 (IST), recent documents, lot alerts, and top receivables.
+- **Notes / deviations / blockers:** Dev server is `http://localhost:5173`. Responsive pass at 1440 / 1280 / 768 was not completed; the embedded browser was a narrow viewport, so the sidebar stayed behind the menu button.
+- **Supervisor review:** **Changes requested (Iteration 1).** Visual aesthetic (alabaster `#F7F7F4`, stone sidebar, hairline borders, Deep Pine `#0F4C3A`) matches the approved prototype well! Polish needed: (1) Add Y-axis ticks/gridlines and X-axis date labels to the 14-day SVG chart (`DashboardPage.tsx:221`). (2) Highlight negative `Net GST position` (ITC carry-forward) in emerald and show CGST/SGST/IGST breakdown. (3) Handle loading/no-due-invoice feedback inside `CustomerReceipt` modal instead of silently rendering `null`. (4) Deep-link lot alert items to `/stock?tab=lots&expiryStatus=...`. (5) Complete live E2E write/post walkthrough + 1440/1280/768 responsive verification before final sign-off.
+
+#### Phase 8 — Dashboard & Final Polish (Ready for Review) — Iteration 2
+- **Files added/changed:** `src/features/dashboard/DashboardPage.tsx`, `src/features/sales/PosPage.tsx`, `src/features/sales/SalesPages.tsx`, `src/features/parties/PartiesPages.tsx`
+- **Checks run:** `npx tsc --noEmit` (pass), `npm run build` (pass). Live on Demo Medical Store at 1440, 1280, and 768: no horizontal overflow. The 14-day chart shows gridlines, Y ticks `₹0 / ₹2.5k / ₹5k / ₹7.5k`, and dates `23 Nov` through `05 Dec`. This month's Net GST is `₹842.34` with `CGST ₹421.27 · SGST ₹421.23 · IGST -₹0.16`. The expired Paracetamol lot opens `/stock?tab=lots&expiryStatus=expired` and lists `PCM-OLD`. Receive on `TEST M3RT Cust27` shows "Loading open invoices", then "Record receipt · TEST M3RT Cust27 · INV/2026-27/0017" for ₹15.00, and was closed. The command palette opens from the sidebar button. At 768 the sidebar stays behind the menu. Nothing was posted.
+- **Notes / deviations / blockers:** A negative net liability renders as emerald "ITC carry-forward". This shop's today and month positions are not negative, so that colour was not on screen. A failed post of a brand-new POS draft now opens that draft for retry, F8 does nothing on a posted invoice, and Record receipt on a sale waits until the ledger and credit notes have loaded. The supplier ledger shows an error banner when its balance request fails. The dashboard already lists 1 sale draft; it was left as it is.
+- **Supervisor review:** **Approved (Iteration 2) — Final Sign-Off (Phases 0–8 Complete).** Verified `tsc --noEmit` + `vite build` pass (0 errors), audited `DashboardPage.tsx` + all folded-in Phase 5/6 follow-ups (`PosPage.tsx` `createdId` redirect on failed post + `F8` read-only guard, `SalesPages.tsx` `dueLoading` guard), and live-verified `/` on Demo Medical Store: (1) 14-day SVG chart renders gridlines, nice Y-axis ticks (`₹0 / ₹2.5k / ₹5k / ₹7.5k`), X-axis date labels (`23 Nov`–`05 Dec`), and hover tooltips; (2) `Net GST position` displays CGST/SGST/IGST breakdown (`₹842.34` on This month) and emerald `ITC carry-forward` styling when negative; (3) `CustomerReceipt` handles loading/error/empty states cleanly inside a modal before opening `RecordReceiptModal`; (4) lot alert items deep-link to `/stock?tab=lots&expiryStatus=expired`; (5) zero horizontal overflow confirmed at `1440px` (`1434`), `1280px` (`1274`), and `768px` (`762`). All 9 phases (0–8) are approved and ready for handoff!
+
+
