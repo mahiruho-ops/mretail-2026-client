@@ -131,6 +131,7 @@ export function SaleInvoiceDetailPage() {
           <div>Due <div className="font-medium tabular-nums">{formatINR(due)}</div></div>
           <div>Date {formatDateShort(invoice.data?.docDate)}</div>
           <div className="capitalize">{invoice.data?.saleType} · {invoice.data?.taxMode}</div>
+          {(invoice.data?.discountAmount ?? 0) > 0 ? <div>Bill discount <div className="font-medium tabular-nums">{formatINR(invoice.data?.discountAmount ?? 0)}</div></div> : null}
           <div><SupplyText supply={invoice.data?.supplyType ?? null} /></div>
         </Card>
         <Card className="overflow-hidden">
@@ -140,6 +141,8 @@ export function SaleInvoiceDetailPage() {
               { key: "hsn", header: "HSN", render: (row) => row.hsn },
               { key: "qty", header: "Qty", align: "right" as const, render: (row) => `${formatQty(row.qty)} ${row.unitName}` },
               { key: "rate", header: "Rate", align: "right" as const, render: (row) => formatINR(row.rate) },
+              { key: "mrp", header: "MRP", align: "right" as const, render: (row) => <span className="tabular-nums">{row.mrp == null ? "—" : formatINR(row.mrp)}</span> },
+              { key: "share", header: "Bill disc. share", align: "right" as const, render: (row) => formatINR(row.billDiscountShare) },
               { key: "tax", header: "GST", align: "right" as const, render: (row) => `${row.gstPercent}%` },
               { key: "total", header: "Line", align: "right" as const, render: (row) => formatINR(row.lineTotal) },
             ]}

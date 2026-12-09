@@ -9,7 +9,7 @@ import { listUnits } from "../../api/units";
 import { PageBody, PageHeader } from "../../components/layout/shell";
 import { Button, Card, DataTable, ErrorBanner, Field, Input, Pagination, Select } from "../../components/ui/ui";
 import { GST_SLABS, validateHsn } from "../../lib/gst";
-import { formatDateShort, formatINR, formatQty, moneyNumber, qtyNumber, todayISO } from "../../lib/format";
+import { formatDateShort, formatINR, formatQty, formatRate, moneyNumber, qtyNumber, todayISO } from "../../lib/format";
 import { useShop } from "../../lib/shop-context";
 import { pushToast } from "../../lib/toast-bus";
 import { ProductSearch } from "../pickers";
@@ -61,6 +61,7 @@ type Line = {
   unitId: string;
   qty: string;
   unitCost: string;
+  mrp: string;
   hsn: string;
   gstPercent: number;
   batchNo: string;
@@ -111,6 +112,7 @@ function OpeningStockEditor({ doc, products }: { doc: OpeningStock | null; produ
       unitId: line.unitId,
       qty: String(line.qty),
       unitCost: String(line.unitCost),
+      mrp: line.mrp == null ? "" : String(line.mrp),
       hsn: line.hsn,
       gstPercent: line.gstPercent,
       batchNo: line.batchNo ?? "",
@@ -123,7 +125,7 @@ function OpeningStockEditor({ doc, products }: { doc: OpeningStock | null; produ
   function addProduct(product: Product) {
     setLines((current) => [
       ...current,
-      { key: crypto.randomUUID(), product, unitId: product.unitId, qty: "1", unitCost: "0", hsn: product.hsn, gstPercent: product.gstPercent, batchNo: "", expiryDate: "" },
+      { key: crypto.randomUUID(), product, unitId: product.unitId, qty: "1", unitCost: "0", mrp: "", hsn: product.hsn, gstPercent: product.gstPercent, batchNo: "", expiryDate: "" },
     ]);
   }
 
@@ -138,9 +140,11 @@ function OpeningStockEditor({ doc, products }: { doc: OpeningStock | null; produ
         unitId: line.unitId,
         qty: qtyNumber(Number(line.qty)),
         unitCost: moneyNumber(Number(line.unitCost)),
+        mrp: line.mrp.trim() ? moneyNumber(Number(line.mrp)) : null,
         hsn: line.hsn.trim(),
         gstPercent: line.gstPercent,
       };
+      if (line.mrp.trim() && (body.mrp == null || !Number.isFinite(body.mrp) || body.mrp < 0)) throw new Error(`Line ${index + 1} MRP must be a non-negative amount`);
       if (line.batchNo.trim()) body.batchNo = line.batchNo.trim();
       if (line.expiryDate) body.expiryDate = line.expiryDate;
       return body;
@@ -211,7 +215,7 @@ function OpeningStockEditor({ doc, products }: { doc: OpeningStock | null; produ
             <table className="w-full text-left text-[13px]">
               <thead className="bg-surface-subtle text-[11px] tracking-[0.04em] text-[#7A7E78] uppercase">
                 <tr>
-                  {["Product", "Unit", "Qty", "Base qty", "Cost", "HSN", "GST", "Batch", "Expiry", ""].map((head) => <th key={head} className="px-3 py-2">{head}</th>)}
+                  {["Product", "Unit", "Qty", "Base qty", "Cost", "MRP", "HSN", "GST", "Batch", "Expiry", ""].map((head) => <th key={head} className="px-3 py-2">{head}</th>)}
                 </tr>
               </thead>
               <tbody>
@@ -219,6 +223,9 @@ function OpeningStockEditor({ doc, products }: { doc: OpeningStock | null; produ
                   const product = line.product;
                   const family = (units.data ?? []).filter((unit) => unit.id === product.unitId || unit.baseUnitId === product.unitId);
                   const factor = family.find((unit) => unit.id === line.unitId)?.factor ?? 1;
+                  const cost = Number(line.unitCost);
+                  const mrp = Number(line.mrp);
+                  const costOver = line.mrp.trim() !== "" && Number.isFinite(cost) && Number.isFinite(mrp) && cost > mrp;
                   return (
                     <tr key={line.key} className="border-t border-[#F0EFE9]">
                       <td className="px-3 py-2"><div className="font-medium">{product.name}</div><Mono>{product.sku}</Mono></td>
@@ -229,7 +236,11 @@ function OpeningStockEditor({ doc, products }: { doc: OpeningStock | null; produ
                       </td>
                       <td className="px-3 py-2"><Input disabled={posted} className="w-20" value={line.qty} onChange={(event) => setLines((rows) => rows.map((row) => row.key === line.key ? { ...row, qty: event.target.value } : row))} /></td>
                       <td className="px-3 py-2 tabular-nums">{formatQty(Number(line.qty || 0) * factor)}</td>
-                      <td className="px-3 py-2"><Input disabled={posted} className="w-24" value={line.unitCost} onChange={(event) => setLines((rows) => rows.map((row) => row.key === line.key ? { ...row, unitCost: event.target.value } : row))} /></td>
+                      <td className="px-3 py-2">
+                        <Input disabled={posted} className="w-24" value={line.unitCost} onChange={(event) => setLines((rows) => rows.map((row) => row.key === line.key ? { ...row, unitCost: event.target.value } : row))} />
+                        {costOver ? <div className="mt-1 text-[11px] text-[#B42318]">Cost is above MRP</div> : null}
+                      </td>
+                      <td className="px-3 py-2"><Input disabled={posted} className="w-24" placeholder="Optional" value={line.mrp} onChange={(event) => setLines((rows) => rows.map((row) => row.key === line.key ? { ...row, mrp: event.target.value } : row))} /></td>
                       <td className="px-3 py-2"><Input disabled={posted} className="w-24 font-mono-code" value={line.hsn} onChange={(event) => setLines((rows) => rows.map((row) => row.key === line.key ? { ...row, hsn: event.target.value } : row))} /></td>
                       <td className="px-3 py-2">
                         <Select disabled={posted} value={line.gstPercent} onChange={(event) => setLines((rows) => rows.map((row) => row.key === line.key ? { ...row, gstPercent: Number(event.target.value) } : row))}>
@@ -255,6 +266,7 @@ function OpeningStockEditor({ doc, products }: { doc: OpeningStock | null; produ
                 { key: "expiry", header: "Expiry", render: (row) => formatDateShort(row.expiryDate) },
                 { key: "qty", header: "Qty", align: "right" as const, render: (row) => formatQty(row.qtyOnHand) },
                 { key: "cost", header: "Cost", align: "right" as const, render: (row) => formatINR(row.unitCost) },
+                { key: "mrp", header: "MRP", align: "right" as const, render: (row) => <span className="tabular-nums">{formatRate(row.mrp)}</span> },
               ]}
               rows={doc.lots}
               rowKey={(row) => row.id}

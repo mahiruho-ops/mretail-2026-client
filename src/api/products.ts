@@ -11,6 +11,7 @@ export type ProductInput = {
   gstPercent: number;
   trackBatch?: boolean;
   trackExpiry?: boolean;
+  servicePrice?: number | null;
 };
 
 export function listProducts(companyId: string, query: QueryParams = {}) {

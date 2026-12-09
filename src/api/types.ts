@@ -72,6 +72,8 @@ export type Product = {
   lotCount: number | null;
   hasExpiredLot: boolean | null;
   hasExpiringSoonLot: boolean | null;
+  servicePrice: number | null;
+  nextLotMrp: number | null;
 };
 
 export type Party = {
@@ -117,6 +119,7 @@ export type LotStock = {
   expiryDate: string | null;
   qtyOnHand: number;
   unitCost: number;
+  mrp: number | null;
   hsn: string;
   gstPercent: number;
   expiryStatus: "expired" | "expiring_soon" | "valid";
@@ -227,6 +230,7 @@ export type OpeningLine = {
   qty: number;
   baseQty: number;
   unitCost: number;
+  mrp: number | null;
   hsn: string;
   gstPercent: number;
   sortOrder: number;
@@ -240,6 +244,7 @@ export type OpeningLot = {
   expiryDate: string | null;
   qtyOnHand: number;
   unitCost: number;
+  mrp: number | null;
   hsn: string;
   gstPercent: number;
 };
@@ -276,6 +281,8 @@ export type MoneyLine = {
   baseQty: number;
   rate: number;
   discountAmount: number;
+  mrp: number | null;
+  billDiscountShare: number;
   hsn: string;
   gstPercent: number;
   taxableValue: number;
@@ -310,6 +317,7 @@ export type PurchaseBill = {
   taxMode: TaxMode;
   supplyType: SupplyType | null;
   note: string;
+  discountAmount: number;
   creditToApply: number;
   taxableTotal: number;
   cgstTotal: number;
@@ -327,6 +335,7 @@ export type PurchaseBill = {
     expiryDate: string | null;
     qtyOnHand: number;
     unitCost: number;
+    mrp: number | null;
     hsn: string;
     gstPercent: number;
   }>;
@@ -358,6 +367,7 @@ export type SaleInvoice = {
   taxMode: TaxMode;
   supplyType: SupplyType | null;
   note: string;
+  discountAmount: number;
   creditToApply: number;
   taxableTotal: number;
   cgstTotal: number;
@@ -587,6 +597,8 @@ export type PrintLine = {
   sgstAmount: number;
   igstAmount: number;
   lineTotal: number;
+  mrp: number | null;
+  billDiscountShare: number;
   batchNo: string | null;
   expiryDate: string | null;
 };
@@ -617,6 +629,7 @@ export type PrintDocument = {
   supplyType: SupplyType;
   saleType: "retail" | "wholesale" | null;
   note: string;
+  discountAmount: number;
   sourceDocNo: string | null;
   staffName: string | null;
   company: PrintCompany;

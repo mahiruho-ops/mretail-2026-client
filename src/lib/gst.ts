@@ -97,6 +97,8 @@ export type TaxLineInput = {
 };
 
 export type TaxLineResult = {
+  lineNet: number;
+  billDiscountShare: number;
   gross: number;
   taxable: number;
   tax: number;
@@ -108,6 +110,9 @@ export type TaxLineResult = {
 
 export type TaxPreview = {
   supplyType: SupplyType;
+  subtotalAfterLineDiscount: number;
+  billDiscount: number;
+  billDiscountOver: boolean;
   taxableTotal: number;
   cgstTotal: number;
   sgstTotal: number;
@@ -123,9 +128,22 @@ export function supplyTypeFor(shopState: string | null | undefined, partyState: 
   return "inter";
 }
 
-/** Mirrors the SQL in sale and purchase recalculate. */
-export function previewTax(lines: TaxLineInput[], taxMode: TaxMode, supply: SupplyType): TaxPreview {
-  const computed = lines.map((line) => lineTax(line, taxMode, supply));
+/** Mirrors sale and purchase bill-discount allocation, then tax. */
+export function previewTax(lines: TaxLineInput[], taxMode: TaxMode, supply: SupplyType, billDiscount = 0): TaxPreview {
+  const nets = lines.map((line) => roundHalfAway(line.qty * line.rate - line.discountAmount, 2));
+  const billNet = roundHalfAway(nets.reduce((sum, net) => sum + net, 0), 2);
+  const discount = roundHalfAway(Math.max(0, billDiscount), 2);
+  const over = discount > billNet;
+  let previous = 0;
+  const computed = lines.map((line, index) => {
+    const lineNet = nets[index];
+    const cumulative = roundHalfAway(previous + lineNet, 2);
+    const share = over || billNet === 0 || discount <= 0 || lineNet === 0
+      ? 0
+      : roundHalfAway(roundHalfAway((discount * cumulative) / billNet, 2) - roundHalfAway((discount * previous) / billNet, 2), 2);
+    previous = cumulative;
+    return lineTax(line, taxMode, supply, lineNet, share);
+  });
   const taxableTotal = roundHalfAway(computed.reduce((sum, line) => sum + line.taxable, 0), 2);
   const cgstTotal = roundHalfAway(computed.reduce((sum, line) => sum + line.cgst, 0), 2);
   const sgstTotal = roundHalfAway(computed.reduce((sum, line) => sum + line.sgst, 0), 2);
@@ -134,6 +152,9 @@ export function previewTax(lines: TaxLineInput[], taxMode: TaxMode, supply: Supp
   const grandTotal = roundHalfAway(lineTotal, 0);
   return {
     supplyType: supply,
+    subtotalAfterLineDiscount: billNet,
+    billDiscount: discount,
+    billDiscountOver: over,
     taxableTotal,
     cgstTotal,
     sgstTotal,
@@ -145,13 +166,13 @@ export function previewTax(lines: TaxLineInput[], taxMode: TaxMode, supply: Supp
   };
 }
 
-function lineTax(line: TaxLineInput, taxMode: TaxMode, supply: SupplyType): TaxLineResult {
-  const gross = roundHalfAway(line.qty * line.rate - line.discountAmount, 2);
+function lineTax(line: TaxLineInput, taxMode: TaxMode, supply: SupplyType, lineNet: number, share: number): TaxLineResult {
+  const gross = roundHalfAway(lineNet - share, 2);
   const taxable = taxMode === "exclusive" ? gross : roundHalfAway(gross / (1 + line.gstPercent / 100), 2);
   const tax = taxMode === "exclusive" ? roundHalfAway((gross * line.gstPercent) / 100, 2) : roundHalfAway(gross - taxable, 2);
   const intra = supply === "intra";
   const cgst = intra ? roundHalfAway(tax / 2, 2) : 0;
   const sgst = intra ? roundHalfAway(tax - cgst, 2) : 0;
   const igst = intra ? 0 : tax;
-  return { gross, taxable, tax, cgst, sgst, igst, lineTotal: roundHalfAway(taxable + tax, 2) };
+  return { lineNet, billDiscountShare: share, gross, taxable, tax, cgst, sgst, igst, lineTotal: roundHalfAway(taxable + tax, 2) };
 }

@@ -10,6 +10,19 @@ export function formatINR(value: number): string {
   return inr.format(value);
 }
 
+const rateFormat = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4,
+});
+
+/** Base-unit MRP can carry four decimals (for example ₹100 / 12). */
+export function formatRate(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  return rateFormat.format(value);
+}
+
 export function formatQty(value: number): string {
   if (!Number.isFinite(value)) return "—";
   const rounded = Math.round(value * 1000) / 1000;

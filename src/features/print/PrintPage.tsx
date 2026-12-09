@@ -82,6 +82,7 @@ function TaxPrint({ doc }: { doc: PrintDocument }) {
             <th className="py-1 pr-2">HSN</th>
             <th className="py-1 pr-2 text-right">Qty</th>
             <th className="py-1 pr-2 text-right">Rate</th>
+            <th className="py-1 pr-2 text-right">MRP</th>
             <th className="py-1 pr-2 text-right">Discount</th>
             <th className="py-1 pr-2 text-right">Taxable</th>
             <th className="py-1 pr-2 text-right">GST %</th>
@@ -96,7 +97,8 @@ function TaxPrint({ doc }: { doc: PrintDocument }) {
               <td className="py-1 pr-2 font-mono-code">{line.hsn}</td>
               <td className="py-1 pr-2 text-right tabular-nums">{formatQty(line.qty)} {line.unitCode}</td>
               <td className="py-1 pr-2 text-right tabular-nums">{formatINR(line.rate)}</td>
-              <td className="py-1 pr-2 text-right tabular-nums">{formatINR(line.discountAmount)}</td>
+              <td className="py-1 pr-2 text-right tabular-nums">{line.mrp == null ? "—" : formatINR(line.mrp)}</td>
+              <td className="py-1 pr-2 text-right tabular-nums">{formatINR(line.discountAmount)}{line.billDiscountShare > 0 ? <div className="text-[10px]">share {formatINR(line.billDiscountShare)}</div> : null}</td>
               <td className="py-1 pr-2 text-right tabular-nums">{formatINR(line.taxableValue)}</td>
               <td className="py-1 pr-2 text-right tabular-nums">{line.gstPercent}</td>
               {inter ? <td className="py-1 pr-2 text-right tabular-nums">{formatINR(line.igstAmount)}</td> : <><td className="py-1 pr-2 text-right tabular-nums">{formatINR(line.cgstAmount)}</td><td className="py-1 pr-2 text-right tabular-nums">{formatINR(line.sgstAmount)}</td></>}
@@ -106,6 +108,7 @@ function TaxPrint({ doc }: { doc: PrintDocument }) {
         </tbody>
       </table>
       <div className="mt-3 ml-auto w-56 space-y-1">
+        {(doc.kind === "sale_invoice" || doc.kind === "purchase_bill") && doc.discountAmount > 0 ? <div className="flex justify-between"><span>Bill discount</span><span className="tabular-nums">{formatINR(doc.discountAmount)}</span></div> : null}
         <div className="flex justify-between"><span>Taxable</span><span className="tabular-nums">{formatINR(doc.taxableTotal)}</span></div>
         {inter ? <div className="flex justify-between"><span>IGST</span><span className="tabular-nums">{formatINR(doc.igstTotal)}</span></div> : <><div className="flex justify-between"><span>CGST</span><span className="tabular-nums">{formatINR(doc.cgstTotal)}</span></div><div className="flex justify-between"><span>SGST</span><span className="tabular-nums">{formatINR(doc.sgstTotal)}</span></div></>}
         <div className="flex justify-between"><span>Round-off</span><span className="tabular-nums">{formatINR(doc.roundOff)}</span></div>
