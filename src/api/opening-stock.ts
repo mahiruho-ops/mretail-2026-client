@@ -7,6 +7,7 @@ export type OpeningLineInput = {
   unitId: string;
   qty: number;
   unitCost: number;
+  mrp?: number | null;
   hsn?: string;
   gstPercent?: number;
   batchNo?: string;

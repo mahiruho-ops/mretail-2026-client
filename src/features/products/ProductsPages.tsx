@@ -10,7 +10,7 @@ import { createUnit, listUnits } from "../../api/units";
 import { PageBody, PageHeader } from "../../components/layout/shell";
 import { Badge, Button, Card, DataTable, EmptyState, ErrorBanner, Field, Input, Pagination, SegmentedControl, Select, SlideOverDrawer, Switch, type Column } from "../../components/ui/ui";
 import { GST_SLABS, validateHsn } from "../../lib/gst";
-import { formatDateShort, formatINR, formatQty } from "../../lib/format";
+import { formatDateShort, formatINR, formatQty, formatRate, moneyNumber } from "../../lib/format";
 import { useShop } from "../../lib/shop-context";
 import { pushToast } from "../../lib/toast-bus";
 import { useDebounced } from "../../lib/use-debounced";
@@ -75,6 +75,17 @@ export function ProductsListPage() {
     { key: "type", header: "Type", render: (row) => <Badge tone={row.type === "service" ? "info" : "neutral"} chip>{row.type}</Badge> },
     { key: "hsn", header: "HSN / SAC", render: (row) => <Mono>{row.hsn}</Mono> },
     { key: "gst", header: "GST %", align: "right", render: (row) => <span className="tabular-nums">{row.gstPercent}</span> },
+    {
+      key: "price",
+      header: "Price / MRP",
+      align: "right",
+      render: (row) =>
+        row.type === "service" ? (
+          <span className="tabular-nums">{row.servicePrice == null ? "—" : formatINR(row.servicePrice)}</span>
+        ) : (
+          <span className="tabular-nums">{row.nextLotMrp == null ? "—" : `MRP ${formatRate(row.nextLotMrp)}`}</span>
+        ),
+    },
     { key: "unit", header: "Unit", render: (row) => unitName(row.unitId) },
     {
       key: "track",
@@ -198,6 +209,7 @@ function LotsDrawer({ product, onClose }: { product: Product | null; onClose: ()
         columns={[
           { key: "batch", header: "Batch", render: (row) => <div><Mono>{row.batchNo || "—"}</Mono><div className="text-[11.5px] text-ink-muted">{row.expiryDate ? formatDateShort(row.expiryDate) : "No expiry"}</div></div> },
           { key: "qty", header: "Qty", align: "right" as const, render: (row) => formatQty(row.qtyOnHand) },
+          { key: "mrp", header: "MRP", align: "right" as const, render: (row) => <span className="tabular-nums">{formatRate(row.mrp)}</span> },
           { key: "status", header: "Expiry", render: (row) => <Badge tone={row.expiryStatus === "expired" ? "danger" : row.expiryStatus === "expiring_soon" ? "draft" : "posted"}>{row.expiryStatus.replace("_", " ")}</Badge> },
           { key: "source", header: "Source", render: (row) => <DocNo docNo={row.sourceDocNo} href={row.sourceType === "purchase_bill" ? `/purchases/${row.sourceId}` : `/opening-stocks/${row.sourceId}`} /> },
         ]}
@@ -220,9 +232,10 @@ type Draft = {
   trackBatch: boolean;
   trackExpiry: boolean;
   isActive: boolean;
+  servicePrice: string;
 };
 
-const blank: Draft = { type: "physical", name: "", sku: "", unitId: "", hsn: "", gstPercent: 18, trackBatch: false, trackExpiry: false, isActive: true };
+const blank: Draft = { type: "physical", name: "", sku: "", unitId: "", hsn: "", gstPercent: 18, trackBatch: false, trackExpiry: false, isActive: true, servicePrice: "" };
 
 function draftFrom(product: Product | null): Draft {
   if (!product) return blank;
@@ -236,6 +249,7 @@ function draftFrom(product: Product | null): Draft {
     trackBatch: product.trackBatch,
     trackExpiry: product.trackExpiry,
     isActive: product.isActive,
+    servicePrice: product.servicePrice == null ? "" : String(product.servicePrice),
   };
 }
 
@@ -287,6 +301,12 @@ function ProductEditor({ product }: { product: Product | null }) {
       if (!draft.name.trim() || !draft.sku.trim() || !draft.unitId) throw new Error("Name, SKU, and unit are required");
       if (validateHsn(draft.hsn)) throw new Error(validateHsn(draft.hsn) ?? "Invalid HSN");
       const service = draft.type === "service";
+      let servicePrice: number | null = null;
+      if (service && draft.servicePrice.trim()) {
+        const raw = Number(draft.servicePrice);
+        if (!Number.isFinite(raw) || raw < 0) throw new Error("Service price must be a non-negative amount");
+        servicePrice = moneyNumber(raw);
+      }
       if (isNew) {
         const body: ProductInput = {
           type: draft.type,
@@ -297,6 +317,7 @@ function ProductEditor({ product }: { product: Product | null }) {
           gstPercent: draft.gstPercent,
           trackBatch: service ? false : draft.trackBatch,
           trackExpiry: service ? false : draft.trackExpiry,
+          servicePrice,
         };
         return createProduct(companyId, body);
       }
@@ -308,6 +329,7 @@ function ProductEditor({ product }: { product: Product | null }) {
       if (!locked && draft.unitId !== current.unitId) body.unitId = draft.unitId;
       if (draft.hsn.trim() !== current.hsn) body.hsn = draft.hsn.trim();
       if (draft.gstPercent !== current.gstPercent) body.gstPercent = draft.gstPercent;
+      if (servicePrice !== current.servicePrice) body.servicePrice = servicePrice;
       const nextBatch = service ? false : draft.trackBatch;
       const nextExpiry = service ? false : draft.trackExpiry;
       if (nextBatch !== current.trackBatch) body.trackBatch = nextBatch;
@@ -369,6 +391,13 @@ function ProductEditor({ product }: { product: Product | null }) {
               <Field label={draft.type === "service" ? "SAC code" : "HSN code"} error={hsnError}>
                 <Input className="font-mono-code" value={draft.hsn} onChange={(event) => setDraft({ ...draft, hsn: event.target.value.replace(/\D/g, "").slice(0, 8) })} />
               </Field>
+              {draft.type === "service" ? (
+                <Field label="Service price" hint="Optional. Pre-fills the POS rate and stays editable after this service is used on a document.">
+                  <Input value={draft.servicePrice} inputMode="decimal" onChange={(event) => setDraft({ ...draft, servicePrice: event.target.value })} />
+                </Field>
+              ) : product?.nextLotMrp != null ? (
+                <p className="text-[12.5px] text-[#757973]">Next lot MRP (per base unit) <span className="tabular-nums text-ink">{formatRate(product.nextLotMrp)}</span></p>
+              ) : null}
               <Field label="GST slab">
                 <div className="flex flex-wrap gap-1.5">
                   {GST_SLABS.map((slab) => (
@@ -507,7 +536,7 @@ function LotRailRow({ lot, unitCode }: { lot: LotStock; unitCode: string }) {
           <Mono>{lot.batchNo || "Unbatched"}</Mono>
           {expired ? <Badge tone="danger" chip>Expired</Badge> : null}
         </div>
-        <div className="mt-0.5 text-[11px] text-[#7A7E78]">{lot.expiryDate ? formatDateShort(lot.expiryDate) : "No expiry"} · {formatINR(lot.unitCost)}</div>
+        <div className="mt-0.5 text-[11px] text-[#7A7E78]">{lot.expiryDate ? formatDateShort(lot.expiryDate) : "No expiry"} · {formatINR(lot.unitCost)} · MRP {formatRate(lot.mrp)}</div>
       </div>
       <div className="text-right">
         <div className={`text-[12.5px] font-semibold tabular-nums ${expired ? "text-[#B42318] line-through" : ""}`}>{formatQty(lot.qtyOnHand)} {unitCode}</div>

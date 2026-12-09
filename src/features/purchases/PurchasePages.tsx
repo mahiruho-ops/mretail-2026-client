@@ -30,7 +30,7 @@ import { PageBody, PageHeader } from "../../components/layout/shell";
 import { Button, Card, DataTable, ErrorBanner, Field, Input, Pagination, Select } from "../../components/ui/ui";
 import { printHref } from "../../components/layout/nav";
 import { GST_SLABS, previewTax, supplyTypeFor, validateHsn } from "../../lib/gst";
-import { formatDateShort, formatINR, formatQty, moneyNumber, qtyNumber, todayISO } from "../../lib/format";
+import { formatDateShort, formatINR, formatQty, formatRate, moneyNumber, qtyNumber, roundHalfAway, todayISO } from "../../lib/format";
 import { useShop } from "../../lib/shop-context";
 import { pushToast } from "../../lib/toast-bus";
 import { useDebounced } from "../../lib/use-debounced";
@@ -101,6 +101,7 @@ type Line = {
   qty: string;
   rate: string;
   discount: string;
+  mrp: string;
   hsn: string;
   gstPercent: number;
   batchNo: string;
@@ -163,6 +164,9 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
   const [taxMode, setTaxMode] = useState<TaxMode>(doc?.taxMode ?? "exclusive");
   const [note, setNote] = useState(doc?.note ?? "");
   const [credit, setCredit] = useState(String(doc?.creditToApply ?? 0));
+  const [billDiscount, setBillDiscount] = useState(String(doc?.discountAmount ?? 0));
+  const [discountMode, setDiscountMode] = useState<"inr" | "pct">("inr");
+  const [discountPct, setDiscountPct] = useState("");
   const [lines, setLines] = useState<Line[]>(() => (doc?.lines ?? []).map((line) => lineFromBill(line, products.get(line.productId)!)));
   const [pays, setPays] = useState<PayRow[]>(() =>
     (doc?.payments ?? []).filter((pay) => pay.status === "draft").map((pay) => ({ key: pay.id, mode: pay.mode, amount: String(pay.amount), note: pay.note })),
@@ -182,11 +186,12 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
   });
 
   const supply = supplyTypeFor(company.stateCode, supplier?.stateCode);
-  const preview = previewTax(
-    lines.map((line) => ({ qty: Number(line.qty) || 0, rate: Number(line.rate) || 0, discountAmount: Number(line.discount) || 0, gstPercent: line.gstPercent })),
-    taxMode,
-    supply,
-  );
+  const lineInputs = lines.map((line) => ({ qty: Number(line.qty) || 0, rate: Number(line.rate) || 0, discountAmount: Number(line.discount) || 0, gstPercent: line.gstPercent }));
+  const subtotal = previewTax(lineInputs, taxMode, supply, 0).subtotalAfterLineDiscount;
+  const discountRaw = discountMode === "pct" ? discountPct : billDiscount;
+  const discountParsed = parsedBillDiscount(discountRaw);
+  const rupeeDiscount = discountParsed.invalid ? 0 : discountMode === "pct" ? moneyNumber((subtotal * discountParsed.value) / 100) : moneyNumber(discountParsed.value);
+  const preview = previewTax(lineInputs, taxMode, supply, rupeeDiscount);
   const expiredRows = lines.filter((line) => line.expiryDate && line.expiryDate < docDate).map((line) => line.key);
 
   function buildLines(): PurchaseLineInput[] {
@@ -205,6 +210,8 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
       };
       const discount = moneyNumber(Number(line.discount) || 0);
       if (discount > 0) body.discountAmount = discount;
+      body.mrp = line.mrp.trim() ? moneyNumber(Number(line.mrp)) : null;
+      if (line.mrp.trim() && (body.mrp == null || !Number.isFinite(body.mrp) || body.mrp < 0)) throw new Error(`Line ${index + 1} MRP must be a non-negative amount`);
       if (line.batchNo.trim()) body.batchNo = line.batchNo.trim();
       if (line.expiryDate) body.expiryDate = line.expiryDate;
       return body;
@@ -219,6 +226,7 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
         docDate,
         taxMode,
         note: note.trim(),
+        discountAmount: rupeeDiscount,
         creditToApply: moneyNumber(Number(credit) || 0),
         lines: buildLines(),
         payments,
@@ -227,6 +235,8 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
       const available = balance.data?.unappliedCredit ?? 0;
       if (body.creditToApply > 0 && balance.isLoading) throw new Error("Supplier credit is still loading");
       if (body.creditToApply - available > 0.001) throw new Error(`Supplier credit cannot exceed ${formatINR(available)}`);
+      if (discountParsed.invalid) throw new Error("Bill discount cannot be negative");
+      if (preview.billDiscountOver) throw new Error(`Bill discount cannot exceed ${formatINR(preview.subtotalAfterLineDiscount)}`);
       return isNew ? createPurchaseBill(companyId, body) : updatePurchaseBill(companyId, doc.id, body);
     },
     onSuccess: async (saved) => {
@@ -278,8 +288,8 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
           ) : (
             <>
               {!isNew ? <Button variant="danger" onClick={() => remove.mutate()}>Delete draft</Button> : null}
-              <Button disabled={save.isPending} onClick={() => save.mutate()}>Save draft</Button>
-              {!isNew ? <Button variant="primary" onClick={() => post.mutate()}>Post bill</Button> : null}
+              <Button disabled={save.isPending || discountParsed.invalid} onClick={() => save.mutate()}>Save draft</Button>
+              {!isNew ? <Button variant="primary" disabled={discountParsed.invalid} onClick={() => post.mutate()}>Post bill</Button> : null}
             </>
           )
         }
@@ -307,7 +317,7 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
                 onPick={(product) =>
                   setLines((current) => [
                     ...current,
-                    { key: crypto.randomUUID(), product, unitId: product.unitId, qty: "1", rate: "0", discount: "0", hsn: product.hsn, gstPercent: product.gstPercent, batchNo: "", expiryDate: "" },
+                    { key: crypto.randomUUID(), product, unitId: product.unitId, qty: "1", rate: "0", discount: "0", mrp: "", hsn: product.hsn, gstPercent: product.gstPercent, batchNo: "", expiryDate: "" },
                   ])
                 }
               />
@@ -315,19 +325,24 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
             <Card className="overflow-x-auto">
               <table className="w-full text-left text-[12.5px]">
                 <thead className="bg-surface-subtle text-[11px] tracking-[0.04em] text-[#7A7E78] uppercase">
-                  <tr>{["Product", "Unit", "Qty", "Rate", "Disc.", "HSN", "GST", "Batch", "Expiry", ""].map((head) => <th key={head} className="px-2 py-2">{head}</th>)}</tr>
+                  <tr>{["Product", "Unit", "Qty", "Rate", "MRP", "Disc.", "Bill share", "HSN", "GST", "Batch", "Expiry", ""].map((head) => <th key={head} className="px-2 py-2">{head}</th>)}</tr>
                 </thead>
                 <tbody>
-                  {lines.map((line) => {
+                  {lines.map((line, index) => {
                     const family = (units.data ?? []).filter((unit) => unit.id === line.product.unitId || unit.baseUnitId === line.product.unitId);
                     const bad = expiredRows.includes(line.key);
+                    const mrpValue = Number(line.mrp);
+                    const mrpCap = roundHalfAway((Number(line.qty) || 0) * mrpValue, 2);
+                    const overMrp = line.mrp.trim() !== "" && Number.isFinite(mrpValue) && (preview.lines[index]?.lineTotal ?? 0) > mrpCap;
                     return (
                       <tr key={line.key} className={`border-t border-[#F0EFE9] ${bad ? "bg-[#FEF3F2]" : ""}`}>
-                        <td className="px-2 py-2">{line.product.name}</td>
+                        <td className="px-2 py-2">{line.product.name}{overMrp ? <div className="text-[11px] text-[#B42318]">Line total is above MRP {formatINR(mrpCap)}</div> : null}</td>
                         <td className="px-2 py-2"><Select disabled={posted} value={line.unitId} onChange={(event) => patch(setLines, line.key, { unitId: event.target.value })}>{family.map((unit) => <option key={unit.id} value={unit.id}>{unit.code}</option>)}</Select></td>
                         <td className="px-2 py-2"><Input disabled={posted} className="w-16" value={line.qty} onChange={(event) => patch(setLines, line.key, { qty: event.target.value })} /></td>
                         <td className="px-2 py-2"><Input disabled={posted} className="w-20" value={line.rate} onChange={(event) => patch(setLines, line.key, { rate: event.target.value })} /></td>
+                        <td className="px-2 py-2"><Input disabled={posted} className="w-20" placeholder="Optional" value={line.mrp} onChange={(event) => patch(setLines, line.key, { mrp: event.target.value })} /></td>
                         <td className="px-2 py-2"><Input disabled={posted} className="w-16" value={line.discount} onChange={(event) => patch(setLines, line.key, { discount: event.target.value })} /></td>
+                        <td className="px-2 py-2 text-right tabular-nums">{formatINR(preview.lines[index]?.billDiscountShare ?? 0)}</td>
                         <td className="px-2 py-2"><Input disabled={posted} className="w-24 font-mono-code" value={line.hsn} onChange={(event) => patch(setLines, line.key, { hsn: event.target.value })} /></td>
                         <td className="px-2 py-2"><Select disabled={posted} value={line.gstPercent} onChange={(event) => patch(setLines, line.key, { gstPercent: Number(event.target.value) })}>{GST_SLABS.map((slab) => <option key={slab} value={slab}>{slab}</option>)}</Select></td>
                         <td className="px-2 py-2">{line.product.trackBatch ? <Input disabled={posted} className="w-20 font-mono-code" value={line.batchNo} onChange={(event) => patch(setLines, line.key, { batchNo: event.target.value })} /> : "—"}</td>
@@ -343,6 +358,18 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
           </div>
           <Card className="space-y-2 p-4 text-[13px] lg:col-span-4">
             <div className="flex justify-between"><span>Supply</span><SupplyText supply={posted ? doc?.supplyType ?? supply : supply} /></div>
+            <Field label="Bill discount" hint="Rupees, or a percent of the total after line discounts.">
+              <div className="flex gap-1">
+                <Input disabled={posted} value={discountMode === "pct" ? discountPct : billDiscount} onChange={(event) => (discountMode === "pct" ? setDiscountPct(event.target.value) : setBillDiscount(event.target.value))} />
+                <div className="flex rounded-lg border border-[#D8D7D0] p-0.5 text-[12px]">
+                  <button type="button" disabled={posted} className={`rounded-md px-2 ${discountMode === "inr" ? "bg-brand text-white" : ""}`} onClick={() => { setBillDiscount(rupeeDiscount.toFixed(2)); setDiscountMode("inr"); }}>₹</button>
+                  <button type="button" disabled={posted} className={`rounded-md px-2 ${discountMode === "pct" ? "bg-brand text-white" : ""}`} onClick={() => { setDiscountPct(subtotal > 0 ? String(moneyNumber((rupeeDiscount / subtotal) * 100)) : "0"); setDiscountMode("pct"); }}>%</button>
+                </div>
+              </div>
+            </Field>
+            {discountParsed.invalid ? <p className="text-[12px] text-[#B42318]">Bill discount cannot be negative</p> : null}
+            {preview.billDiscountOver ? <p className="text-[12px] text-[#B42318]">Bill discount cannot exceed {formatINR(preview.subtotalAfterLineDiscount)}.</p> : null}
+            {rupeeDiscount > 0 ? <div className="flex justify-between"><span>Bill discount</span><Money value={rupeeDiscount} /></div> : null}
             <div className="flex justify-between"><span>Taxable</span><Money value={posted ? doc?.taxableTotal ?? 0 : preview.taxableTotal} /></div>
             <div className="flex justify-between"><span>{(posted ? doc?.supplyType : supply) === "inter" ? "IGST" : "CGST + SGST"}</span><Money value={posted ? (doc?.cgstTotal ?? 0) + (doc?.sgstTotal ?? 0) + (doc?.igstTotal ?? 0) : preview.cgstTotal + preview.sgstTotal + preview.igstTotal} /></div>
             <div className="flex justify-between"><span>Round-off</span><Money value={posted ? doc?.roundOff ?? 0 : preview.roundOff} /></div>
@@ -374,7 +401,7 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
         {posted && doc ? (
           <Card className="overflow-hidden">
             <div className="border-b px-4 py-3 text-[13px] font-medium">Lots received</div>
-            <DataTable columns={[{ key: "batch", header: "Batch", render: (row) => row.batchNo || "—" }, { key: "expiry", header: "Expiry", render: (row) => formatDateShort(row.expiryDate) }, { key: "qty", header: "Qty", align: "right" as const, render: (row) => formatQty(row.qtyOnHand) }, { key: "cost", header: "Cost", align: "right" as const, render: (row) => formatINR(row.unitCost) }]} rows={doc.lots} rowKey={(row) => row.id} empty={<div>No lots</div>} />
+            <DataTable columns={[{ key: "batch", header: "Batch", render: (row) => row.batchNo || "—" }, { key: "expiry", header: "Expiry", render: (row) => formatDateShort(row.expiryDate) }, { key: "qty", header: "Qty", align: "right" as const, render: (row) => formatQty(row.qtyOnHand) }, { key: "cost", header: "Cost", align: "right" as const, render: (row) => formatINR(row.unitCost) }, { key: "mrp", header: "MRP", align: "right" as const, render: (row) => <span className="tabular-nums">{formatRate(row.mrp)}</span> }]} rows={doc.lots} rowKey={(row) => row.id} empty={<div>No lots</div>} />
           </Card>
         ) : null}
         {posted && doc ? (
@@ -415,6 +442,14 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
   );
 }
 
+function parsedBillDiscount(raw: string): { value: number; invalid: boolean } {
+  const trimmed = raw.trim();
+  if (trimmed === "") return { value: 0, invalid: false };
+  const value = Number(trimmed);
+  if (!Number.isFinite(value) || value < 0) return { value: 0, invalid: true };
+  return { value, invalid: false };
+}
+
 function postedDue(bill: PurchaseBill | null, debitTotal: number) {
   if (!bill || bill.status !== "posted") return 0;
   const paid = bill.payments.filter((pay) => pay.status === "posted").reduce((sum, pay) => sum + pay.amount, 0);
@@ -429,6 +464,7 @@ function lineFromBill(line: PurchaseBill["lines"][number], product: Product): Li
     qty: String(line.qty),
     rate: String(line.rate),
     discount: String(line.discountAmount),
+    mrp: line.mrp == null ? "" : String(line.mrp),
     hsn: line.hsn,
     gstPercent: line.gstPercent,
     batchNo: line.batchNo ?? "",

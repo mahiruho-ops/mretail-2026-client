@@ -5,7 +5,7 @@ import { listLots, listStock } from "../../api/stock";
 import { errorText } from "../../api/http";
 import { PageBody, PageHeader } from "../../components/layout/shell";
 import { Badge, Card, DataTable, ErrorBanner, Input, Pagination, SegmentedControl, Select } from "../../components/ui/ui";
-import { formatDateShort, formatINR, formatQty, todayISO } from "../../lib/format";
+import { formatDateShort, formatINR, formatQty, formatRate, todayISO } from "../../lib/format";
 import { useShop } from "../../lib/shop-context";
 import { useDebounced } from "../../lib/use-debounced";
 import { DocNo, Mono, SearchBox, StatusBadge } from "../widgets";
@@ -107,6 +107,7 @@ function ByLot({ initialExpiry }: { initialExpiry: string }) {
           { key: "status", header: "Status", render: (row) => <Badge tone={row.expiryStatus === "expired" ? "danger" : row.expiryStatus === "expiring_soon" ? "draft" : "posted"}>{row.expiryStatus.replaceAll("_", " ")}</Badge> },
           { key: "qty", header: "Qty", align: "right" as const, render: (row) => `${formatQty(row.qtyOnHand)} ${row.unitName}` },
           { key: "cost", header: "Unit cost", align: "right" as const, render: (row) => formatINR(row.unitCost) },
+          { key: "mrp", header: "MRP", align: "right" as const, render: (row) => <span className="tabular-nums">{formatRate(row.mrp)}</span> },
           { key: "source", header: "Source", render: (row) => <DocNo docNo={row.sourceDocNo} href={row.sourceType === "purchase_bill" ? `/purchases/${row.sourceId}` : `/opening-stocks/${row.sourceId}`} /> },
         ]}
         rows={query.data?.items ?? []}

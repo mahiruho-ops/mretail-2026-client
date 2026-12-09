@@ -13,7 +13,7 @@ import { listUnits } from "../../api/units";
 import { printHref } from "../../components/layout/nav";
 import { Badge, Button, ErrorBanner, Input, Modal, Select } from "../../components/ui/ui";
 import { GST_SLABS, previewTax, supplyTypeFor } from "../../lib/gst";
-import { formatINR, formatQty, moneyNumber, qtyNumber, todayISO } from "../../lib/format";
+import { formatINR, formatQty, formatRate, moneyNumber, qtyNumber, roundHalfAway, todayISO } from "../../lib/format";
 import { useShop } from "../../lib/shop-context";
 import { pushToast } from "../../lib/toast-bus";
 import { ProductSearch } from "../pickers";
@@ -31,6 +31,7 @@ type EditorLine = {
   batchNo: string | null;
   expiryDate: string | null;
   unitCost: number | null;
+  unitMrp: number | null;
 };
 
 type ReceiptRow = { key: string; mode: PayMode; amount: string };
@@ -59,6 +60,9 @@ export function SalesPosPage() {
   const [docDate, setDocDate] = useState(todayISO());
   const [note, setNote] = useState("");
   const [credit, setCredit] = useState("0");
+  const [billDiscount, setBillDiscount] = useState("0");
+  const [discountMode, setDiscountMode] = useState<"inr" | "pct">("inr");
+  const [discountPct, setDiscountPct] = useState("");
   const [lines, setLines] = useState<EditorLine[]>([]);
   const [receipts, setReceipts] = useState<ReceiptRow[]>([{ key: "cash", mode: "cash", amount: "" }, { key: "upi", mode: "upi", amount: "" }, { key: "bank", mode: "bank", amount: "" }]);
   const [loaded, setLoaded] = useState("");
@@ -108,6 +112,7 @@ export function SalesPosPage() {
           batchNo: line.batchNo ?? null,
           expiryDate: line.expiryDate ?? null,
           unitCost: null,
+          unitMrp: line.mrp == null ? null : line.mrp / (line.factor || 1),
         };
       });
       const nextReceipts: ReceiptRow[] = [
@@ -128,6 +133,8 @@ export function SalesPosPage() {
       setDocDate(invoice.data.docDate);
       setNote(invoice.data.note);
       setCredit(String(invoice.data.creditToApply));
+      setBillDiscount(moneyNumber(invoice.data.discountAmount ?? 0).toFixed(2));
+      setDiscountMode("inr");
       setLines(nextLines);
       setReceipts(nextReceipts);
       setBaseline(draftKey({
@@ -138,6 +145,7 @@ export function SalesPosPage() {
         docDate: invoice.data.docDate,
         note: invoice.data.note,
         credit: String(invoice.data.creditToApply),
+        billDiscount: moneyNumber(invoice.data.discountAmount ?? 0).toFixed(2),
         lines: nextLines,
         receipts: nextReceipts,
       }));
@@ -155,11 +163,13 @@ export function SalesPosPage() {
   });
   const creditCap = customer?.isCash ? ledger.data?.sameDayCreditAvailable ?? 0 : ledger.data?.unappliedCredit ?? 0;
   const supply = supplyTypeFor(company.stateCode, customer?.stateCode);
-  const preview = previewTax(
-    lines.map((line) => ({ qty: Number(line.qty) || 0, rate: Number(line.rate) || 0, discountAmount: Number(line.discount) || 0, gstPercent: line.gstPercent })),
-    taxMode,
-    supply,
-  );
+  const lineInputs = lines.map((line) => ({ qty: Number(line.qty) || 0, rate: Number(line.rate) || 0, discountAmount: Number(line.discount) || 0, gstPercent: line.gstPercent }));
+  const subtotal = previewTax(lineInputs, taxMode, supply, 0).subtotalAfterLineDiscount;
+  const discountRaw = discountMode === "pct" ? discountPct : billDiscount;
+  const discountParsed = parsedBillDiscount(discountRaw);
+  const rupeeDiscount = discountParsed.invalid ? 0 : discountMode === "pct" ? moneyNumber((subtotal * discountParsed.value) / 100) : moneyNumber(discountParsed.value);
+  const preview = previewTax(lineInputs, taxMode, supply, rupeeDiscount);
+  const sentDiscount = rupeeDiscount.toFixed(2);
   const receiptTotal = receipts.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
   const creditValue = moneyNumber(Number(credit) || 0);
   const settled = Math.abs(receiptTotal + creditValue - preview.grandTotal) < 0.02;
@@ -168,7 +178,7 @@ export function SalesPosPage() {
   const creditOver = creditValue - creditCap > 0.001;
   const staffInactive = Boolean(staffId && staff.data && !staff.data.items.some((member) => member.id === staffId));
   const readOnly = invoice.data?.status === "posted" || Boolean(posted);
-  const dirty = draftKey({ customerId: customer?.id ?? "", staffId, saleType, taxMode, docDate, note, credit, lines, receipts }) !== (baseline ?? draftKey({
+  const dirty = draftKey({ customerId: customer?.id ?? "", staffId, saleType, taxMode, docDate, note, credit, billDiscount: sentDiscount, lines, receipts }) !== (baseline ?? draftKey({
     customerId: cash?.id ?? "",
     staffId: null,
     saleType: "retail",
@@ -176,6 +186,7 @@ export function SalesPosPage() {
     docDate: todayISO(),
     note: "",
     credit: "0",
+    billDiscount: "0.00",
     lines: [],
     receipts: [{ key: "cash", mode: "cash", amount: "" }, { key: "upi", mode: "upi", amount: "" }, { key: "bank", mode: "bank", amount: "" }],
   }));
@@ -190,9 +201,10 @@ export function SalesPosPage() {
       setLotFor({ product, lineKey: null });
       return;
     }
+    const serviceRate = product.type === "service" && product.servicePrice != null ? moneyNumber(product.servicePrice).toFixed(2) : "";
     setLines((current) => [
       ...current,
-      { key: crypto.randomUUID(), product, unitId: product.unitId, qty: "1", rate: "", discount: "0", gstPercent: product.gstPercent, gstOverridden: false, lotId: null, batchNo: null, expiryDate: null, unitCost: null },
+      { key: crypto.randomUUID(), product, unitId: product.unitId, qty: "1", rate: serviceRate, discount: "0", gstPercent: product.gstPercent, gstOverridden: false, lotId: null, batchNo: null, expiryDate: null, unitCost: null, unitMrp: product.type === "physical" ? product.nextLotMrp : null },
     ]);
   }
 
@@ -205,6 +217,7 @@ export function SalesPosPage() {
       batchNo: lot.batchNo,
       expiryDate: lot.expiryDate,
       unitCost: lot.unitCost,
+      unitMrp: lot.mrp,
     };
     setLines((current) => {
       if (lineKey && current.some((line) => line.key === lineKey)) {
@@ -235,6 +248,8 @@ export function SalesPosPage() {
     if (!customer) throw new Error("Choose a customer");
     if (lines.length === 0) throw new Error("Add a product");
     if (creditOver) throw new Error(`Credit cannot exceed ${formatINR(creditCap)}`);
+    if (discountParsed.invalid) throw new Error("Bill discount cannot be negative");
+    if (preview.billDiscountOver) throw new Error(`Bill discount cannot exceed ${formatINR(preview.subtotalAfterLineDiscount)}`);
     const body = {
       customerId: customer.id,
       staffId,
@@ -242,6 +257,7 @@ export function SalesPosPage() {
       saleType,
       taxMode,
       note: note.trim(),
+      discountAmount: rupeeDiscount,
       creditToApply: creditValue,
       lines: linePayload(),
       receipts: receipts.filter((row) => Number(row.amount) > 0).map((row) => ({ mode: row.mode, amount: moneyNumber(Number(row.amount)), docDate })),
@@ -301,13 +317,13 @@ export function SalesPosPage() {
       pushToast("success", "Invoice posted");
     },
     onError: (err) => {
-      if (err instanceof ApiError && err.messages.some((message) => message.includes("save the draft again"))) setResave(true);
+      if (err instanceof ApiError && err.status === 400 && err.messages.some((message) => message.includes("save the draft again"))) setResave(true);
       else setError(errorText(err));
     },
   });
 
   const cashBlocked = Boolean(customer?.isCash) && !settled;
-  const postBlocked = readOnly || post.isPending || cashBlocked || staffInactive || overpaid || creditOver || lines.length === 0 || !customer;
+  const postBlocked = readOnly || post.isPending || cashBlocked || staffInactive || overpaid || creditOver || discountParsed.invalid || preview.billDiscountOver || lines.length === 0 || !customer;
   const postRef = useRef(postBlocked);
   postRef.current = postBlocked;
   const postNow = useRef(post.mutate);
@@ -351,7 +367,6 @@ export function SalesPosPage() {
       <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_390px] xl:grid-cols-[minmax(0,1fr)_416px]">
         <div className="min-w-0 space-y-3 overflow-y-auto p-4">
           <ErrorBanner message={error} />
-          {staffInactive ? <div className="rounded-lg border border-[#F0D3A8] bg-[#FEF5E7] px-3 py-2 text-[12.5px] text-[#9A5B13]">Selected staff member is inactive — pick another active staff member or clear before posting.</div> : null}
           <div className="flex flex-wrap items-center gap-2">
             <div className="seg-track flex rounded-lg text-[12px] font-medium">
               {(["retail", "wholesale"] as const).map((value) => (
@@ -372,11 +387,6 @@ export function SalesPosPage() {
               {customer && !(customers.data?.items ?? []).some((party) => party.id === customer.id) ? <option value={customer.id}>{partyOption(customer)}</option> : null}
               {(customers.data?.items ?? []).map((party) => <option key={party.id} value={party.id}>{partyOption(party)}</option>)}
             </Select>
-            <Select className="w-auto" disabled={readOnly} value={staffId ?? ""} onChange={(event) => setStaffId(event.target.value || null)}>
-              <option value="">Staff: none</option>
-              {(staff.data?.items ?? []).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
-              {staffInactive && invoice.data?.staffName ? <option value={staffId ?? ""}>{invoice.data.staffName} (inactive)</option> : null}
-            </Select>
           </div>
           {!readOnly ? <ProductSearch placeholder="Search product (F2)" onPick={addProduct} /> : null}
           <button type="button" className="text-[12px] text-ink-secondary" onClick={() => setShelfOpen((value) => !value)}>{shelfOpen ? "Hide" : "Show"} quick shelf</button>
@@ -388,10 +398,11 @@ export function SalesPosPage() {
                 return (
                   <button key={product.id} type="button" disabled={readOnly || out} className="rounded-lg border border-[#EAE9E3] bg-[#FAF9F6]/70 px-2.5 py-2 text-left disabled:cursor-not-allowed disabled:opacity-45" onClick={() => addProduct(product)}>
                     <div className="truncate text-[12px] font-medium">{product.name}</div>
-                    <div className="mt-1 flex items-center justify-between text-[11px] text-ink-muted tabular-nums">
+                    <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-ink-muted tabular-nums">
                       <span>{product.gstPercent}% GST</span>
-                      <span className="font-mono-code text-[10.5px]">{product.type === "service" ? "Service" : `${formatQty(product.sellableQty ?? 0)} ${unit?.code ?? ""}`}{product.trackBatch ? " · B" : ""}</span>
+                      <span className="font-mono-code text-[10.5px]">{product.type === "service" ? (product.servicePrice == null ? "Service" : formatINR(product.servicePrice)) : `${formatQty(product.sellableQty ?? 0)} ${unit?.code ?? ""}`}{product.trackBatch ? " · B" : ""}</span>
                     </div>
+                    {product.type === "physical" && product.nextLotMrp != null ? <div className="mt-0.5 text-[11px] tabular-nums text-ink-secondary">MRP {formatRate(product.nextLotMrp)}</div> : null}
                   </button>
                 );
               })}
@@ -415,17 +426,22 @@ export function SalesPosPage() {
                   const family = (units.data ?? []).filter((unit) => unit.id === line.product.unitId || unit.baseUnitId === line.product.unitId);
                   const factor = family.find((unit) => unit.id === line.unitId)?.factor ?? 1;
                   const expired = Boolean(line.expiryDate && line.expiryDate < docDate);
+                  const lineMrp = line.unitMrp == null ? null : roundHalfAway(line.unitMrp * factor, 2);
+                  const mrpCap = line.unitMrp == null ? null : roundHalfAway((Number(line.qty) || 0) * factor * line.unitMrp, 2);
+                  const overMrp = line.product.type === "physical" && mrpCap != null && (preview.lines[index]?.lineTotal ?? 0) > mrpCap;
                   return (
                     <tr key={line.key} className={`border-t border-[#F0EFE9] ${expired ? "bg-[#FEF3F2]" : ""}`}>
                       <td className="px-2 py-2">
                         <div className="font-medium">{line.product.name}</div>
                         <div className="text-[11px] text-ink-muted">
-                          {line.product.trackBatch ? (
+                          {line.product.type === "service" ? <Badge chip tone="info">Service</Badge> : line.product.trackBatch ? (
                             <button type="button" disabled={readOnly} className="rounded-full border border-[#D8D7D0] bg-white px-2 py-0.5 font-mono-code" onClick={() => setLotFor({ product: line.product, lineKey: line.key })}>{line.batchNo || "Choose lot"}</button>
                           ) : <Badge chip tone="neutral">Auto-FIFO</Badge>}
                           {expired ? <span className="ml-1 text-[#B42318]">Expired for this date</span> : null}
                           {line.unitCost !== null ? <span> · cost {formatINR(line.unitCost)}</span> : null}
-                          <span> · base {formatQty((Number(line.qty) || 0) * factor)}</span>
+                          {lineMrp != null ? <span className="tabular-nums"> · MRP {formatINR(lineMrp)}</span> : null}
+                          {line.product.type === "service" ? null : <span> · base {formatQty((Number(line.qty) || 0) * factor)}</span>}
+                          {overMrp ? <div className="text-[#B42318]">Line total is above MRP {formatINR(mrpCap ?? 0)}</div> : null}
                         </div>
                       </td>
                       <td className="px-2 py-2"><Select disabled={readOnly} value={line.unitId} onChange={(event) => setLines((rows) => rows.map((row) => row.key === line.key ? { ...row, unitId: event.target.value } : row))}>{family.map((unit) => <option key={unit.id} value={unit.id}>{unit.code}</option>)}</Select></td>
@@ -452,6 +468,18 @@ export function SalesPosPage() {
           <div className="flex-1 space-y-3 overflow-y-auto p-4 text-[13px]">
             <div className="font-medium">{customer?.name ?? "No customer"}</div>
             <div className="text-[12px] text-ink-muted">{supply === "inter" ? "Inter-state · IGST" : "Intra-state · CGST + SGST"}</div>
+            <div>
+              <div className="mb-1 flex items-center justify-between text-[12px] text-ink-secondary">
+                <span>Bill discount</span>
+                <span className="flex rounded-md border border-[#D8D7D0] p-0.5">
+                  <button type="button" disabled={readOnly} className={`rounded px-1.5 ${discountMode === "inr" ? "bg-brand text-white" : ""}`} onClick={() => { setBillDiscount(rupeeDiscount.toFixed(2)); setDiscountMode("inr"); }}>₹</button>
+                  <button type="button" disabled={readOnly} className={`rounded px-1.5 ${discountMode === "pct" ? "bg-brand text-white" : ""}`} onClick={() => { setDiscountPct(subtotal > 0 ? String(moneyNumber((rupeeDiscount / subtotal) * 100)) : "0"); setDiscountMode("pct"); }}>%</button>
+                </span>
+              </div>
+              <Input disabled={readOnly} value={discountMode === "pct" ? discountPct : billDiscount} onChange={(event) => (discountMode === "pct" ? setDiscountPct(event.target.value) : setBillDiscount(event.target.value))} />
+              {discountParsed.invalid ? <div className="mt-1 text-[12px] text-[#B42318]">Bill discount cannot be negative</div> : null}
+              {preview.billDiscountOver ? <div className="mt-1 text-[12px] text-[#B42318]">Bill discount cannot exceed {formatINR(preview.subtotalAfterLineDiscount)}.</div> : null}
+            </div>
             <Row label="Taxable" value={preview.taxableTotal} />
             <Row label={supply === "inter" ? "IGST" : "CGST + SGST"} value={preview.cgstTotal + preview.sgstTotal + preview.igstTotal} />
             <Row label="Round-off" value={preview.roundOff} />
@@ -480,10 +508,21 @@ export function SalesPosPage() {
             </div>
             {cashBlocked ? <div className="rounded-lg bg-[#FEF5E7] px-3 py-2 text-[12.5px] text-[#9A5B13]">Walk-in cash must be paid in full before posting.</div> : null}
           </div>
-          <div className="flex gap-2 border-t border-border p-3">
+          <div className="space-y-2 border-t border-border p-3">
+            <label className="block text-[12px] font-medium text-ink-secondary">
+              Staff
+              <Select className="mt-1" disabled={readOnly} value={staffId ?? ""} onChange={(event) => setStaffId(event.target.value || null)}>
+                <option value="">None</option>
+                {(staff.data?.items ?? []).map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+                {staffInactive && invoice.data?.staffName ? <option value={staffId ?? ""}>{invoice.data.staffName} (inactive)</option> : null}
+              </Select>
+            </label>
+            {staffInactive ? <div className="rounded-lg border border-[#F0D3A8] bg-[#FEF5E7] px-3 py-2 text-[12.5px] text-[#9A5B13]">Selected staff member is inactive — pick another active staff member or clear before posting.</div> : null}
+            <div className="flex gap-2">
             {id && !readOnly ? <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>Delete</Button> : null}
-            <Button className="flex-1" disabled={readOnly || save.isPending} onClick={() => save.mutate()}>Save draft</Button>
+            <Button className="flex-1" disabled={readOnly || save.isPending || discountParsed.invalid} onClick={() => save.mutate()}>Save draft</Button>
             <Button className="flex-1" variant="primary" disabled={postBlocked} onClick={() => post.mutate()}>{dirty || !id ? "Save & post" : "Post & print"}</Button>
+            </div>
           </div>
         </aside>
       </div>
@@ -498,12 +537,20 @@ export function SalesPosPage() {
   );
 }
 
+function parsedBillDiscount(raw: string): { value: number; invalid: boolean } {
+  const trimmed = raw.trim();
+  if (trimmed === "") return { value: 0, invalid: false };
+  const value = Number(trimmed);
+  if (!Number.isFinite(value) || value < 0) return { value: 0, invalid: true };
+  return { value, invalid: false };
+}
+
 function partyOption(party: Party) {
   if (!party.isCash || /^cash$/i.test(party.name.trim())) return party.name;
   return `${party.name} · Cash`;
 }
 
-function draftKey(draft: { customerId: string; staffId: string | null; saleType: string; taxMode: string; docDate: string; note: string; credit: string; lines: EditorLine[]; receipts: ReceiptRow[] }) {
+function draftKey(draft: { customerId: string; staffId: string | null; saleType: string; taxMode: string; docDate: string; note: string; credit: string; billDiscount: string; lines: EditorLine[]; receipts: ReceiptRow[] }) {
   return JSON.stringify({
     customerId: draft.customerId,
     staffId: draft.staffId,
@@ -512,6 +559,7 @@ function draftKey(draft: { customerId: string; staffId: string | null; saleType:
     docDate: draft.docDate,
     note: draft.note,
     credit: draft.credit,
+    billDiscount: draft.billDiscount,
     lines: draft.lines.map((line) => ({ productId: line.product.id, unitId: line.unitId, qty: line.qty, rate: line.rate, discount: line.discount, gstPercent: line.gstPercent, gstOverridden: line.gstOverridden, lotId: line.lotId })),
     receipts: draft.receipts.map((row) => ({ mode: row.mode, amount: row.amount })),
   });
@@ -541,7 +589,7 @@ function LotPicker({ product, docDate, onClose, onPick }: { product: Product | n
                 <span className="ml-2 text-[12px]">{lot.expiryDate ?? "No expiry"}</span>
                 {suggested?.id === lot.id ? <span className="ml-2 text-[11px] text-brand">Nearest</span> : null}
               </span>
-              <span className="tabular-nums">{formatQty(lot.qtyOnHand)} {lot.unitName}</span>
+              <span className="text-right tabular-nums">{formatQty(lot.qtyOnHand)} {lot.unitName}{lot.mrp != null ? <div>MRP {formatRate(lot.mrp)}</div> : null}</span>
             </button>
           );
         })}

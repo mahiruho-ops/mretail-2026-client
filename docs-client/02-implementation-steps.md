@@ -374,4 +374,98 @@ _(Coding agent appends entries here, oldest first.)_
 - **Notes / deviations / blockers:** A negative net liability renders as emerald "ITC carry-forward". This shop's today and month positions are not negative, so that colour was not on screen. A failed post of a brand-new POS draft now opens that draft for retry, F8 does nothing on a posted invoice, and Record receipt on a sale waits until the ledger and credit notes have loaded. The supplier ledger shows an error banner when its balance request fails. The dashboard already lists 1 sale draft; it was left as it is.
 - **Supervisor review:** **Approved (Iteration 2) — Final Sign-Off (Phases 0–8 Complete).** Verified `tsc --noEmit` + `vite build` pass (0 errors), audited `DashboardPage.tsx` + all folded-in Phase 5/6 follow-ups (`PosPage.tsx` `createdId` redirect on failed post + `F8` read-only guard, `SalesPages.tsx` `dueLoading` guard), and live-verified `/` on Demo Medical Store: (1) 14-day SVG chart renders gridlines, nice Y-axis ticks (`₹0 / ₹2.5k / ₹5k / ₹7.5k`), X-axis date labels (`23 Nov`–`05 Dec`), and hover tooltips; (2) `Net GST position` displays CGST/SGST/IGST breakdown (`₹842.34` on This month) and emerald `ITC carry-forward` styling when negative; (3) `CustomerReceipt` handles loading/error/empty states cleanly inside a modal before opening `RecordReceiptModal`; (4) lot alert items deep-link to `/stock?tab=lots&expiryStatus=expired`; (5) zero horizontal overflow confirmed at `1440px` (`1434`), `1280px` (`1274`), and `768px` (`762`). All 9 phases (0–8) are approved and ready for handoff!
 
+---
+
+### Phase 9 — v1.1 Client Updates: Lot MRP, Service Price, Bill-Level Discount & POS Staff Placement
+
+> **Backend Readiness:** Complete & tested (`backend/docs/v1.1-mrp-and-service-price-api-plan.md`, migration `008_mrp_service_price_bill_discount.sql`, 81/81 automated tests passing + manual API round verified). Read **Section 5 & Section 6** of `backend/docs/v1.1-mrp-and-service-price-api-plan.md` before coding.
+
+**Goal:** Wire all v1.1 backend features cleanly across types, tax preview math, Products, Opening Stock, Purchase Bills, Stock Explorer, POS / Sale Detail, and Print Templates — plus relocate the POS Staff selector to the right-side action card.
+
+**Scope & Exact Tasks:**
+
+1. **API Types & Endpoints (`src/api/types.ts`, `products.ts`, `opening-stock.ts`, `purchases.ts`, `stock.ts`, `sales.ts`, `prints.ts`):**
+   - `Product` / `ProductPayload`: add `servicePrice: number | null` (request optional, service-only) and `nextLotMrp: number | null` (response, per base unit).
+   - `OpeningStockLine`, `OpeningStockLot`, `OpeningStockLineInput`: add `mrp: number | null` (optional on input; per line unit on `lines[]`, per base unit on `lots[]`).
+   - `PurchaseBill` / `PurchaseBillPayload`: add `discountAmount: number` (optional on input, default `0`). `PurchaseLine` / `PurchaseLineInput`: add `mrp: number | null` (per line unit), `billDiscountShare: number` (response). `PurchaseLot`: add `mrp: number | null` (per base unit).
+   - `LotStock` (`GET /stock/lots`): add `mrp: number | null` (per base unit).
+   - `SaleInvoice` / `SaleInvoicePayload`: add `discountAmount: number` (optional on input, default `0`). `SaleLine`: add `mrp: number | null` (per line unit), `billDiscountShare: number`.
+   - `PrintDocument`: add `discountAmount: number`. `PrintLine`: add `mrp: number | null` (per line unit), `billDiscountShare: number`.
+
+2. **Tax & Bill-Discount Preview Math (`src/lib/gst.ts`):**
+   - Extend `previewTax(lines, taxMode, supply, billDiscount = 0)` to mirror `backend/src/common/bill-discount.ts` **exact cumulative running-total allocation**:
+     - `lineNet = roundHalfAway(qty * rate - discountAmount, 2)`
+     - `billNet = roundHalfAway(SUM(lineNet), 2)`
+     - For each line: `billDiscountShare = (billNet === 0 || billDiscount <= 0 || lineNet === 0) ? 0 : roundHalfAway(billDiscount * cumNet / billNet, 2) - roundHalfAway(billDiscount * prevCumNet / billNet, 2)`
+     - `gross = roundHalfAway(lineNet - billDiscountShare, 2)` → then compute `taxable`, `tax`, `cgst`, `sgst`, `igst`, `lineTotal` identically for `exclusive` and `inclusive`.
+   - Return `billDiscountShare` on each `TaxLineResult`, plus `subtotalAfterLineDiscount` (`billNet`) and `billDiscountOver: billDiscount > billNet` on `TaxPreview`.
+
+3. **Products (`src/features/products/ProductsPages.tsx`):**
+   - In Create & Edit Product modals: when `type === "service"`, show optional **Service price (₹)** input (`servicePrice`, nullable non-negative 2 decimals; **must stay editable even when `usedOnDocs === true`**). Hide and omit / send `null` when `type === "physical"`.
+   - In Products list & detail: show default service price for services (when set) and `Next MRP` (per base unit) for physical products (when set).
+
+4. **Opening Stock (`src/features/opening-stock/OpeningStockPages.tsx`):**
+   - Add optional **MRP (₹ / line unit)** input column on draft lines (empty → `null`).
+   - Show inline validation hint if `mrp` is entered and `unitCost > mrp`.
+   - Display `MRP` on Opening Stock detail lines (per line unit) and posted lots (per base unit).
+
+5. **Purchase Bills (`src/features/purchases/PurchasePages.tsx`):**
+   - Add optional **MRP (₹ / line unit)** input column per line on draft create/edit (empty → `null`).
+   - Add **Bill discount** input (₹ amount, with optional `% / ₹` helper toggle that converts % of subtotal after line discounts into ₹ before sending `discountAmount`) in the bill summary panel; include in dirty-tracking & draft save payload.
+   - Show inline error when `billDiscount > preview.subtotalAfterLineDiscount`.
+   - Show live GST-aware MRP warning on any line where `mrp !== null && preview.lines[i].lineTotal > roundHalfAway(qty * mrp, 2)` (must react immediately to `GST inclusive` ↔ `GST exclusive`, rate, line discount, and bill discount changes).
+   - On Purchase Bill detail: show `MRP` and `Bill disc.` share per line, `Bill discount` in header totals, and `MRP` on generated lots.
+
+6. **Stock Explorer (`src/features/stock/StockExplorerPage.tsx`):**
+   - Display **MRP** column (per base unit, `—` when `null`, `tabular-nums`) in the Stock Lots table.
+
+7. **POS / Sale Creation (`src/features/sales/PosPage.tsx`) & Sale Detail (`src/features/sales/SalesPages.tsx`):**
+   - **Move Staff selection into the right-side card:**
+     - Remove the Staff `<Select>` from the top-left toolbar (keep `retail/wholesale`, `GST inclusive/exclusive`, and `Customer` there).
+     - Place the Staff `<Select>` inside the right-side `<aside>` checkout card directly above the sticky footer action buttons (`Delete` / `Save draft` / `Save & post`), with a clean compact `Staff` label (keeping the inactive-staff warning clear if a saved draft references an inactive staff member).
+   - **Service default rate:** when adding a `service` product via search or Quick Shelf, pre-fill `line.rate` from `product.servicePrice` (formatted to 2 decimals or string if non-null; keep editable!).
+   - **Show MRP throughout POS:**
+     - Quick Shelf tiles: show `₹servicePrice` for services (when set) and `MRP ₹nextLotMrp` for physical products (when set).
+     - `LotPicker` modal: display `MRP ₹X` per base unit on every lot row (when `lot.mrp !== null`).
+     - Cart / line rows: track base-unit `unitMrp` (from `lot.mrp` for batch-tracked lots, `product.nextLotMrp` for Auto-FIFO products, or `line.mrp / line.factor` when hydrating an existing draft) and show **line-unit MRP** (`roundHalfAway(unitMrp * factor, 2)`) right in the row so the operator sees the selling-price reference while typing `Rate`.
+     - Live GST-aware MRP warning on any physical line where `unitMrp !== null && preview.lines[i].lineTotal > roundHalfAway(qty * factor * unitMrp, 2)` — automatically updates when toggling `GST inclusive` ↔ `GST exclusive`, switching units (`PCS` ↔ `STRIP10`), or changing rate / line discount / bill discount.
+   - **Bill-Level Discount in right-side POS card:**
+     - Add **Bill discount** input (₹ amount, with optional `% / ₹` toggle converting to ₹) in the right-side summary card above `Taxable` / `GST` / `Round-off` / `Grand total`, wired to `draftKey` and `payload.discountAmount`.
+     - Show inline warning if `billDiscount > preview.subtotalAfterLineDiscount`.
+   - **Error handling:** surface backend `400` MRP / bill-discount errors and `409 Conflict` low-MRP post errors verbatim in `<ErrorBanner>` and keep the invoice open as a draft so the operator can adjust rates and save again.
+   - **Sale Detail (`SalesPages.tsx`):** display `MRP` and `Bill disc.` share per line and header `Bill discount` in the summary block.
+
+8. **Print Templates (`src/features/print/PrintPage.tsx`):**
+   - Add **MRP** column on `sale_invoice`, `purchase_bill`, `credit_note`, and `debit_note` print tables (`—` when `null`, `tabular-nums`).
+   - Show **Bill discount** row in the totals summary on `sale_invoice` and `purchase_bill` prints whenever `doc.discountAmount > 0`, and reflect line-level + bill-discount share clearly so printed numbers reconcile with `Taxable`, `GST`, and `Grand Total`.
+
+**Verification before marking Phase 9 ready for review:**
+- `npx tsc --noEmit` and `npm run build` pass with 0 errors.
+- Live browser check on Demo Medical Store covering:
+  1. Service product create/edit with `servicePrice` (including on a `usedOnDocs` service) + POS pre-fill.
+  2. Opening Stock & Purchase Bill draft with `mrp` and bill-level `discountAmount`, verifying GST-inclusive vs GST-exclusive live MRP warning & server totals match `previewTax` to the paisa.
+  3. POS screen: Staff selector sits cleanly in the right-side card near `Save draft` / `Save & post`; Quick Shelf, Lot Picker, and cart rows display MRP; bill-level discount updates Grand Total & exact-cash button; zero horizontal overflow at `1440px`, `1280px`, and `768px`.
+  4. Print preview (`@media print`) on a posted invoice/bill showing `MRP` column and `Bill discount` row cleanly.
+
+#### Phase 9 — v1.1 Client Updates (Iteration 1)
+- **Status:** Ready for Review
+- **Files touched:** `src/api/types.ts`, `src/api/products.ts`, `src/api/opening-stock.ts`, `src/api/purchases.ts`, `src/api/sales.ts`, `src/lib/gst.ts`, `src/lib/format.ts`, `src/features/products/ProductsPages.tsx`, `src/features/opening-stock/OpeningStockPages.tsx`, `src/features/purchases/PurchasePages.tsx`, `src/features/stock/StockExplorerPage.tsx`, `src/features/sales/PosPage.tsx`, `src/features/sales/SalesPages.tsx`, `src/features/print/PrintPage.tsx`
+- **What changed:** Client types and allowlisted bodies now carry `servicePrice`, `nextLotMrp`, line/lot `mrp`, header `discountAmount`, and `billDiscountShare`. `previewTax` allocates a bill discount with the same cumulative running-total rounding as the API and still matches the old line totals when the discount is 0. Service price is editable on a service that is already used on documents and is omitted as null for physical products. Opening stock, purchase bills, stock lots, POS, sale detail, and print show MRP. Purchase and POS take a bill discount in rupees or as a percent of the subtotal after line discounts. POS staff sits in the right-hand card above Save draft / Save & post.
+- **Deviations:** Lot Picker and Quick Shelf do not invent an MRP when the API returns null. Every current lot on Demo Medical Store has `mrp: null`, so the picker and shelf had nothing numeric to show. `products.nextLotMrp` is already the raw lot MRP (the API no longer rounds it to 2 decimals). No in-stock lot had an MRP, so the 4-decimal pack preview was not observed live.
+- **Verification:** `npx tsc --noEmit` and `npm run build` passed (0 errors). On Demo Medical Store: Health Checkup (`usedOnDocs`) saved service price ₹250, reloaded it, and POS pre-filled rate ₹250.00; the price was then cleared back to null. Opening-stock draft saved MRP ₹10 against cost ₹8 (the “Cost is above MRP” hint showed at cost ₹12) and was deleted. Purchase draft for Pune Pharma / Basmati, rate ₹100, MRP ₹94, bill discount ₹10: GST exclusive warned and previewed taxable ₹90.00, GST ₹4.50, round-off ₹0.50, grand ₹95.00; GST inclusive cleared the warning and previewed taxable ₹85.71, GST ₹4.29, grand ₹90.00. The saved draft matched the server to the paisa (taxable 85.71, CGST 2.15, SGST 2.14, share 10, MRP 94, grand 90) and was deleted. POS bill discount ₹10 moved the inclusive ₹250 service from ₹250.00 to ₹240.00 / taxable ₹203.39. Staff is in the right card above the save buttons. Horizontal overflow was 0 at 1440, 1280, and 768. Print of posted INV/2026-27/0017 shows the MRP column as — and hides Back/Print under `@media print`. That invoice has no bill discount, and no new document was posted, so the Bill discount print row was not seen on paper. A live 400/409 was not provoked.
+- **Blockers:** None for the API contract. The Bill discount print row still needs a posted invoice or bill whose `discountAmount` is above 0.
+- **Supervisor review:** **Changes requested (Iteration 1).** Verified `npx tsc --noEmit` and `npm run build` pass (0 errors), audited all 14 touched files, and live-checked `/pos` (Staff selector sits cleanly in the right-side checkout card above Save draft / Save & post, bill discount ₹/% toggle works, and `previewTax` matches `backend/src/common/bill-discount.ts`). Three targeted fixes needed before final approval:
+  1. **`409 Conflict` (low-MRP fallback at post) triggers the wrong modal (`src/features/sales/PosPage.tsx:317`):** Backend's `MRP_RESAVE` (`409`) message also contains `"save the draft again"`, so `err.messages.some((m) => m.includes("save the draft again"))` catches `409` and opens the generic `Lots changed` resave modal instead of showing the `409` MRP message in `<ErrorBanner>`. Restrict the `setResave(true)` branch to `err.status === 400` so `409 Conflict` always renders verbatim in `<ErrorBanner>`.
+  2. **Negative bill-level discount & float subtraction (`src/features/sales/PosPage.tsx:168`, `src/features/purchases/PurchasePages.tsx:191`, `src/lib/gst.ts:143`):** `previewTax` clamps `Math.max(0, billDiscount)` to `0`, so entering a negative bill discount (in `₹` or `%`) shows no inline error, leaves `postBlocked` false, and sends a negative `discountAmount` to the API. Show an inline error (`"Bill discount cannot be negative"`) and block save/post whenever the parsed bill discount is `< 0` or `NaN`. Also wrap the `share` subtraction in `src/lib/gst.ts:143` with `roundHalfAway(..., 2)` to eliminate IEEE-754 float tails like `33.330000000000005`.
+  3. **Service row chip in POS & Lot MRP parity (`src/features/sales/PosPage.tsx:433-440`, `src/features/products/ProductsPages.tsx:209,538`):** In POS cart rows, `type === "service"` currently displays `Auto-FIFO · base 1`; render `<Badge chip tone="info">Service</Badge>` and omit `base` qty for services. Also display `MRP` (`formatRate(lot.mrp)`) in `LotsDrawer` and `LotRailRow` inside `ProductsPages.tsx` to match `StockExplorerPage`.
+
+#### Phase 9 — v1.1 Client Updates (Iteration 2)
+- **Status:** Ready for Review
+- **Files touched:** `src/lib/gst.ts`, `src/features/sales/PosPage.tsx`, `src/features/purchases/PurchasePages.tsx`, `src/features/products/ProductsPages.tsx`
+- **What changed:** A `409` no longer opens the “Lots changed” modal; that modal stays on a `400` whose message asks to save the draft again, and a `409` goes to the error banner. A negative or non-numeric bill discount shows “Bill discount cannot be negative” and blocks save and post on both POS and purchase bills. Each bill-discount share is rounded to 2 decimals after the running-total subtraction. A service cart line is labelled Service and does not show a base quantity. Product lot drawer and the product stock-lot rail show MRP.
+- **Verification:** `npx tsc --noEmit` and `npm run build` passed. On Demo Medical Store, Health Checkup in the POS cart reads Service with no base quantity. Bill discount `-5` and `abc` disable Save draft and Save & post and show the negative-discount warning. A new purchase with bill discount `-1` disables Save draft and shows the same warning; nothing was saved. Paracetamol’s lots drawer columns are Batch, Qty, MRP, Expiry, Source, and the product rail shows `MRP —` on lots that have no MRP. A live `409` was not provoked.
+- **Blockers:** None.
+- **Supervisor review:** **Approved (Iteration 2) — Phase 9 (v1.1) Complete.** Verified `npx tsc --noEmit` and `npm run build` pass (0 errors) and audited all 4 updated files (`gst.ts`, `PosPage.tsx`, `PurchasePages.tsx`, `ProductsPages.tsx`). All 3 Iteration 1 items are cleanly resolved: (1) `PosPage.tsx:320` restricts the generic `Lots changed` modal to `err.status === 400`, so `409 Conflict` low-MRP post errors always display verbatim in `<ErrorBanner>`; (2) negative and non-numeric bill discounts show an inline warning and block Save draft / Post on both POS and Purchase Bills, and `gst.ts:143` wraps running-total subtraction in `roundHalfAway(..., 2)`; (3) POS service rows display the `Service` info chip without a `base` qty, and `ProductsPages.tsx` `LotsDrawer` + `LotRailRow` now display `MRP` consistently with `StockExplorerPage`. v1.1 (Backend + Client) is signed off!
+
+
 

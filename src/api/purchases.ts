@@ -8,6 +8,7 @@ export type PurchaseLineInput = {
   qty: number;
   rate: number;
   discountAmount?: number;
+  mrp?: number | null;
   hsn?: string;
   gstPercent?: number;
   batchNo?: string;
@@ -26,6 +27,7 @@ export type PurchaseInput = {
   docDate: string;
   taxMode?: TaxMode;
   note?: string;
+  discountAmount?: number;
   creditToApply?: number;
   lines?: PurchaseLineInput[];
   payments?: SettlementInput[];

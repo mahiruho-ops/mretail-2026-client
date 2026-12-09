@@ -26,6 +26,7 @@ export type SaleInput = {
   saleType?: "retail" | "wholesale";
   taxMode?: TaxMode;
   note?: string;
+  discountAmount?: number;
   creditToApply?: number;
   lines?: SaleLineInput[];
   receipts?: SaleReceiptInput[];
