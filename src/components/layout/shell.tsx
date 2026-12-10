@@ -51,7 +51,7 @@ export function OperationsShell() {
     <ShellContext.Provider value={api}>
       <div className="flex min-h-screen bg-canvas">
         <Sidebar
-          className="hidden lg:flex"
+          className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen"
           fy={fy}
           me={me.data}
           onNewShop={() => setShopOpen(true)}
@@ -101,7 +101,7 @@ function Sidebar({
 }: {
   className: string;
   fy: string;
-  me?: { fullName: string; email: string };
+  me?: { fullName: string; email: string; appVersion?: string };
   onNewShop: () => void;
   onNavigate: () => void;
   onPalette: () => void;
@@ -147,7 +147,10 @@ function Sidebar({
       <div className="border-t border-border px-4 py-3">
         <div className="truncate text-[13px] font-medium">{me?.fullName || "Signed in"}</div>
         <div className="truncate text-[11.5px] text-ink-muted">{me?.email}</div>
-        <span className="mt-1 inline-flex rounded-full bg-[#ECEBE5] px-2 py-0.5 text-[11px] text-[#575B56]">Owner</span>
+        <div className="mt-1.5 flex items-center justify-between gap-2">
+          <span className="inline-flex rounded-full bg-[#ECEBE5] px-2 py-0.5 text-[11px] text-[#575B56]">Owner</span>
+          {me?.appVersion ? <span className="font-mono-code text-[11px] text-ink-muted">v{me.appVersion}</span> : null}
+        </div>
       </div>
     </aside>
   );
