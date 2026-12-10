@@ -7,7 +7,20 @@ export type Page<T> = {
 
 export type TaxMode = "inclusive" | "exclusive";
 export type DocStatus = "draft" | "posted";
-export type PayMode = "cash" | "upi" | "bank";
+export type PayMode = "cash" | "upi" | "card" | "bank";
+export type CardNetwork = "visa" | "mastercard" | "rupay" | "amex" | "other";
+export type PaymentDetails = {
+  referenceNo: string | null;
+  upiId: string | null;
+  cardLast4: string | null;
+  cardNetwork: CardNetwork | null;
+};
+export type PaymentDetailInput = {
+  referenceNo?: string | null;
+  upiId?: string | null;
+  cardLast4?: string | null;
+  cardNetwork?: CardNetwork | null;
+};
 export type SupplyType = "intra" | "inter";
 
 export type Me = { id: string; email: string; fullName: string };
@@ -161,11 +174,11 @@ export type CustomerLedger = {
     id: string;
     docNo: string;
     docDate: string;
-    mode: string;
+    mode: PayMode;
     amount: number;
     saleInvoiceId: string;
     saleInvoiceDocNo: string;
-  }>;
+  } & PaymentDetails>;
   creditNotes: Array<{
     id: string;
     docNo: string;
@@ -204,11 +217,11 @@ export type SupplierLedger = {
     id: string;
     docNo: string;
     docDate: string;
-    mode: string;
+    mode: PayMode;
     amount: number;
     purchaseBillId: string;
     purchaseBillDocNo: string;
-  }>;
+  } & PaymentDetails>;
   debitNotes: Array<{
     id: string;
     docNo: string;
@@ -304,7 +317,7 @@ export type DraftPayment = {
   mode: PayMode;
   amount: number;
   note: string;
-};
+} & PaymentDetails;
 
 export type PurchaseBill = {
   id: string;
@@ -407,7 +420,7 @@ export type Payment = {
   amount: number;
   note: string;
   due: number;
-};
+} & PaymentDetails;
 
 export type Receipt = {
   id: string;
@@ -422,7 +435,7 @@ export type Receipt = {
   amount: number;
   note: string;
   due: number;
-};
+} & PaymentDetails;
 
 export type AdjustmentLine = {
   id: string;
@@ -656,4 +669,4 @@ export type PrintVoucher = {
   sourceGrandTotal: number;
   company: PrintCompany;
   party: PrintParty;
-};
+} & PaymentDetails;

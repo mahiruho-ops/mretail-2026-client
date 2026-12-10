@@ -467,5 +467,71 @@ _(Coding agent appends entries here, oldest first.)_
 - **Blockers:** None.
 - **Supervisor review:** **Approved (Iteration 2) — Phase 9 (v1.1) Complete.** Verified `npx tsc --noEmit` and `npm run build` pass (0 errors) and audited all 4 updated files (`gst.ts`, `PosPage.tsx`, `PurchasePages.tsx`, `ProductsPages.tsx`). All 3 Iteration 1 items are cleanly resolved: (1) `PosPage.tsx:320` restricts the generic `Lots changed` modal to `err.status === 400`, so `409 Conflict` low-MRP post errors always display verbatim in `<ErrorBanner>`; (2) negative and non-numeric bill discounts show an inline warning and block Save draft / Post on both POS and Purchase Bills, and `gst.ts:143` wraps running-total subtraction in `roundHalfAway(..., 2)`; (3) POS service rows display the `Service` info chip without a `base` qty, and `ProductsPages.tsx` `LotsDrawer` + `LotRailRow` now display `MRP` consistently with `StockExplorerPage`. v1.1 (Backend + Client) is signed off!
 
+---
+
+### Phase 10 — v1.1.1 Client Updates: Card Mode & Optional Card / UPI / Bank Payment Details
+
+> **Backend Readiness:** Complete & tested (`backend/docs/v1.1.1-card-upi-payment-details-api-plan.md`, migration `009_card_upi_payment_details.sql`, 85/85 automated tests passing + 15/15 manual API checks passing). Read **Section 5 & Section 6** of `backend/docs/v1.1.1-card-upi-payment-details-api-plan.md` before coding.
+
+**Goal:** Add `"card"` as a payment mode alongside `"cash"`, `"upi"`, and `"bank"` across Sales/POS and Purchases, capture optional PCI-safe payment metadata (`referenceNo`, `upiId`, `cardLast4`, `cardNetwork`), and render those details cleanly across lists, details, party ledgers, and voucher prints.
+
+**Scope & Exact Tasks:**
+
+1. **Types & API Clients (`src/api/types.ts`, `src/api/sales.ts`, `src/api/purchases.ts`, `src/api/balances.ts`, `src/api/prints.ts`):**
+   - Expand `PayMode` to `"cash" | "upi" | "card" | "bank"`.
+   - Add `CardNetwork = "visa" | "mastercard" | "rupay" | "amex" | "other"` and `PaymentDetails = { referenceNo: string | null; upiId: string | null; cardLast4: string | null; cardNetwork: CardNetwork | null }`.
+   - Extend `Receipt`, `Payment`, inline `SaleInvoice["receipts"][number]`, inline `PurchaseBill["payments"][number]`, `CustomerBalance["receipts"][number]`, `SupplierBalance["payments"][number]`, and `PrintVoucher` with `PaymentDetails`.
+   - Extend create/update payloads (`ReceiptInput`, `PaymentInput`, inline `SaleReceiptInput`, `SettlementInput`) to accept optional `referenceNo?: string | null`, `upiId?: string | null`, `cardLast4?: string | null`, `cardNetwork?: CardNetwork | null`.
+
+2. **Shared Helper (`src/lib/payment-details.ts`):**
+   - `CARD_NETWORKS`: `[{ value: "visa", label: "Visa" }, { value: "mastercard", label: "Mastercard" }, { value: "rupay", label: "RuPay" }, { value: "amex", label: "Amex" }, { value: "other", label: "Other" }]`.
+   - `validatePaymentDetails(mode, fields)`: returns a plain-English error string or `null` (optional fields; when non-empty, `cardLast4` must match `/^[0-9]{4}$/`, `upiId` must match `/^[^\s@]+@[^\s@]+$/` and length `<= 100`, `referenceNo` length `<= 100`).
+   - `paymentDetailsPayload(mode, fields)`: emits **only** fields compatible with `mode` (nothing for `cash`; `referenceNo` + `upiId` for `upi`; `referenceNo` + `cardLast4` + `cardNetwork` for `card`; `referenceNo` for `bank`), omitting blank/empty strings (or sending `null` when explicitly clearing on edit). Never send full card numbers, CVV, or expiry.
+   - `formatPaymentSummary(row)`: concise display helper e.g. `"Card · •••• 4242 (Visa) · Ref RRN123456"`, `"UPI · ravi@okhdfcbank · UTR 4321…"`, `"Bank · Ref NEFT99"`, `"Cash"` (omitting any `null` parts gracefully).
+
+3. **Record Receipt & Record Payment Modals (`src/features/settlement.tsx`):**
+   - Add `<option value="card">Card</option>` to Mode `<Select>` (`Cash`, `UPI`, `Card`, `Bank`).
+   - Render optional mode-specific detail inputs cleanly when `mode !== "cash"`:
+     - **`upi`:** `Reference / UTR (optional)` (`referenceNo`), `UPI ID (optional)` (`upiId`, placeholder `name@bank`).
+     - **`card`:** `Card last 4 digits (optional)` (`cardLast4`, `maxLength={4}`, `inputMode="numeric"` — digits only), `Card network (optional)` (`cardNetwork` `<Select>`), `RRN / Auth code (optional)` (`referenceNo`).
+     - **`bank`:** `Reference / UTR / Cheque no. (optional)` (`referenceNo`).
+   - Reset detail fields cleanly on modal open/`resetKey`, validate via `validatePaymentDetails()` before submitting, and send only compatible fields via `paymentDetailsPayload()`.
+
+4. **POS Split Receipts (`src/features/sales/PosPage.tsx`):**
+   - Add `"card"` slot alongside `"cash"`, `"upi"`, `"bank"` in `receipts` state (`cash`, `upi`, `card`, `bank`).
+   - Hydrate saved draft receipts cleanly into the 4 mode slots (including `referenceNo`, `upiId`, `cardLast4`, `cardNetwork` — note backend returns inline rows in no guaranteed order, so match by `mode`, and keep `draftKey` tracking detail fields so edits mark the draft dirty!).
+   - Keep the POS right-side checkout card **uncluttered**: only expand the compact optional detail inputs under `upi`, `card`, or `bank` when that row has `Number(row.amount) > 0` (or has an existing saved detail), keeping cash-only checkout just as fast!
+   - Validate all active receipt rows (`Number(row.amount) > 0`) via `validatePaymentDetails()` before saving/posting and include `paymentDetailsPayload()` in the payload.
+
+5. **Purchase Bill Draft Payments (`src/features/purchases/PurchasePages.tsx`):**
+   - Add `<option value="card">Card</option>` to draft payment mode `<Select>` (`Cash`, `UPI`, `Card`, `Bank`).
+   - Show compact optional mode-specific detail inputs below each non-cash draft payment row (`upi`: UTR + UPI ID; `card`: Last 4 + Network + RRN/Auth; `bank`: Ref/UTR), hydrate saved draft payment details, validate before saving, and include `paymentDetailsPayload()`.
+   - In the posted Purchase Bill **Payments** table (`PurchasePages.tsx:405`), display the payment details summary (`formatPaymentSummary`) alongside `mode`!
+
+6. **Receipts List, Payments List, Sale Detail & Party Ledgers (`SalesPages.tsx`, `PurchasePages.tsx`, `PartiesPages.tsx`):**
+   - `ReceiptsPage` (`SalesPages.tsx:180`) and `PaymentsPage` (`PurchasePages.tsx:491`): show `formatPaymentSummary(row)` in the `Mode` column (or a compact `Details` subtitle under `Mode` with `font-mono-code` for last-4/UTR).
+   - `SaleInvoiceDetailPage` (`SalesPages.tsx`): if posted receipts exist on `invoice.data.receipts`, display receipts (or keep consistent with Purchase Bill detail) showing mode + payment details.
+   - `CustomerDetailPage` & `SupplierDetailPage` (`PartiesPages.tsx:239, 279`): pass `formatPaymentSummary(row)` into `SimpleDocs` `extra` so ledgers show UTR / UPI ID / Card last-4 & network.
+
+7. **Voucher Prints (`src/features/print/PrintPage.tsx`):**
+   - Update `VoucherPrint` (`receipt` and `payment`) to display the mode + optional payment details cleanly (e.g., `Card · •••• 4242 (Visa)` and `Ref: RRN123456`, or `UPI · ravi@okhdfcbank · Ref: UTR…`) when present, keeping `@media print` pure black-on-white with `tabular-nums`.
+
+**Verification before marking Phase 10 ready for review:**
+- `npx tsc --noEmit` and `npm run build` pass with 0 errors.
+- Live browser check on Demo Medical Store covering:
+  1. POS right-side card shows `cash`, `upi`, `card`, `bank`; entering an amount on `card` reveals optional `Last 4`, `Network`, and `RRN/Auth`; entering an amount on `upi` reveals `UTR` and `UPI ID`; entering an invalid `cardLast4` (`12`) or `upiId` (`bad`) is caught client-side before sending; saving & reloading a draft with split `card` + `upi` details preserves every field (then delete the test draft).
+  2. Purchase Bill draft with an inline `card` payment (`last4`, `network`, `referenceNo`) saves, reloads cleanly with all fields, and deletes cleanly.
+  3. Record Receipt / Record Payment modals show `Card` option and mode-conditional optional detail inputs (validating `cardLast4` / `upiId`).
+  4. Zero horizontal overflow on `/pos` and `/purchases/new` at `1440px`, `1280px`, and `768px`, and `/print/receipts/:id` renders cleanly under `@media print`.
+
+#### Phase 10 — v1.1.1 Client Updates (Iteration 1)
+- **Status:** Ready for Review
+- **Files touched:** `src/api/types.ts`, `src/api/sales.ts`, `src/api/purchases.ts`, `src/lib/payment-details.ts`, `src/features/payment-fields.tsx`, `src/features/settlement.tsx`, `src/features/sales/PosPage.tsx`, `src/features/sales/SalesPages.tsx`, `src/features/purchases/PurchasePages.tsx`, `src/features/parties/PartiesPages.tsx`, `src/features/print/PrintPage.tsx`
+- **What changed:** Payment mode now includes card. Optional reference, UPI ID, card last 4, and card network are accepted only for the modes that allow them, and blank values are left off the payload. POS has a card row beside cash, UPI, and bank, and shows the extra fields only when that row has an amount or a saved detail. Purchase drafts, record receipt, and record payment do the same. Lists, the sale invoice, party ledgers, and voucher print show a short summary such as `Card · •••• 4242 (Visa) · Ref RRN123456`.
+- **Verification:** `npx tsc --noEmit` and `npm run build` passed. On Demo Medical Store, a card amount on POS revealed last 4, network, and RRN, and a UPI amount revealed UTR and UPI ID. Last 4 `12` and UPI ID `bad` blocked Save draft and Save & post. A draft with UPI ₹5 / `UTR4321` / `ravi@okhdfcbank` and card ₹10 / `4242` / Visa / `RRN123456` reloaded with every field, then was deleted. A purchase draft for Karnataka Hygiene Distributors with a card payment `1111` / RuPay / `AUTH9` reloaded with those fields, then was deleted. Record receipt offers Card and disables Save and post when last 4 is `12`; nothing was posted. Horizontal overflow was 0 on `/pos` and `/purchases/new` at 1440, 1280, and 768. Print of posted `RCT/2026-27/0008` shows `Cash` and hides the screen chrome under `@media print`.
+- **Blockers:** None. No card or UPI receipt was posted, so a voucher with last-4 or UTR text was not seen on paper.
+- **Supervisor review:** _(pending)_
+
+
 
 

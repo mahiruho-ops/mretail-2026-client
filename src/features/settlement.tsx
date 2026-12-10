@@ -4,10 +4,12 @@ import { createPayment, postPayment } from "../api/purchases";
 import { createReceipt, postReceipt } from "../api/sales";
 import { errorText } from "../api/http";
 import type { PayMode } from "../api/types";
-import { Button, ErrorBanner, Field, Input, Modal, Select } from "../components/ui/ui";
+import { Button, ErrorBanner, Field, Input, Modal } from "../components/ui/ui";
 import { formatINR, moneyNumber, todayISO } from "../lib/format";
+import { emptyPaymentDetails, paymentDetailsPayload, validatePaymentDetails, type PaymentDetailFields } from "../lib/payment-details";
 import { useShop } from "../lib/shop-context";
 import { pushToast } from "../lib/toast-bus";
+import { PayModeSelect, PaymentDetailInputs } from "./payment-fields";
 
 export function RecordReceiptModal({
   open,
@@ -36,7 +38,14 @@ export function RecordReceiptModal({
       onClose={onClose}
       beforeSubmit={invoiceId ? undefined : () => "Choose a posted invoice"}
       onSubmit={async (companyId, values) => {
-        const created = await createReceipt(companyId, { saleInvoiceId: invoiceId, docDate: values.docDate, mode: values.mode, amount: values.amount, note: values.note || undefined });
+        const created = await createReceipt(companyId, {
+          saleInvoiceId: invoiceId,
+          docDate: values.docDate,
+          mode: values.mode,
+          amount: values.amount,
+          note: values.note || undefined,
+          ...paymentDetailsPayload(values.mode, values),
+        });
         await postReceipt(companyId, created.id);
       }}
     />
@@ -70,7 +79,14 @@ export function RecordPaymentModal({
       onClose={onClose}
       beforeSubmit={billId ? undefined : () => "Choose a posted bill"}
       onSubmit={async (companyId, values) => {
-        const created = await createPayment(companyId, { purchaseBillId: billId, docDate: values.docDate, mode: values.mode, amount: values.amount, note: values.note || undefined });
+        const created = await createPayment(companyId, {
+          purchaseBillId: billId,
+          docDate: values.docDate,
+          mode: values.mode,
+          amount: values.amount,
+          note: values.note || undefined,
+          ...paymentDetailsPayload(values.mode, values),
+        });
         await postPayment(companyId, created.id);
       }}
     />
@@ -91,7 +107,7 @@ function SettlementModal({
   title: string;
   due: number;
   onClose: () => void;
-  onSubmit: (companyId: string, values: { docDate: string; mode: PayMode; amount: number; note: string }) => Promise<void>;
+  onSubmit: (companyId: string, values: { docDate: string; mode: PayMode; amount: number; note: string } & PaymentDetailFields) => Promise<void>;
   leading?: ReactNode;
   resetKey?: string;
   beforeSubmit?: () => string | undefined;
@@ -100,14 +116,17 @@ function SettlementModal({
   const queryClient = useQueryClient();
   const [docDate, setDocDate] = useState(todayISO());
   const [mode, setMode] = useState<PayMode>("cash");
+  const [details, setDetails] = useState<PaymentDetailFields>(emptyPaymentDetails);
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const detailError = validatePaymentDetails(mode, details);
   useEffect(() => {
     if (!open) return;
     setDocDate(todayISO());
     setMode("cash");
+    setDetails(emptyPaymentDetails());
     setAmount(due > 0 ? moneyNumber(due).toFixed(2) : "");
     setNote("");
     setError(null);
@@ -123,7 +142,7 @@ function SettlementModal({
           <Button onClick={onClose}>Cancel</Button>
           <Button
             variant="primary"
-            disabled={pending}
+            disabled={pending || Boolean(detailError)}
             onClick={async () => {
               const blocked = beforeSubmit?.();
               if (blocked) {
@@ -139,9 +158,13 @@ function SettlementModal({
                 setError(`Amount cannot exceed due ${formatINR(due)}`);
                 return;
               }
+              if (detailError) {
+                setError(detailError);
+                return;
+              }
               setPending(true);
               try {
-                await onSubmit(companyId, { docDate, mode, amount: value, note: note.trim() });
+                await onSubmit(companyId, { docDate, mode, amount: value, note: note.trim(), ...details });
                 await queryClient.invalidateQueries();
                 pushToast("success", "Posted");
                 onClose();
@@ -163,12 +186,10 @@ function SettlementModal({
         <p className="text-[12.5px] text-ink-secondary">Remaining due {formatINR(due)}</p>
         <Field label="Date"><Input type="date" value={docDate} onChange={(event) => setDocDate(event.target.value)} /></Field>
         <Field label="Mode">
-          <Select value={mode} onChange={(event) => setMode(event.target.value as PayMode)}>
-            <option value="cash">Cash</option>
-            <option value="upi">UPI</option>
-            <option value="bank">Bank</option>
-          </Select>
+          <PayModeSelect value={mode} onChange={setMode} />
         </Field>
+        <PaymentDetailInputs mode={mode} fields={details} onChange={setDetails} />
+        {detailError ? <p className="text-[12px] text-[#B42318]">{detailError}</p> : null}
         <Field label="Amount">
           <div className="flex gap-2">
             <Input value={amount} inputMode="decimal" onChange={(event) => setAmount(event.target.value)} />
