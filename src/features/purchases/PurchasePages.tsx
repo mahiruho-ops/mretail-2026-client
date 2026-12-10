@@ -31,9 +31,11 @@ import { Button, Card, DataTable, ErrorBanner, Field, Input, Pagination, Select 
 import { printHref } from "../../components/layout/nav";
 import { GST_SLABS, previewTax, supplyTypeFor, validateHsn } from "../../lib/gst";
 import { formatDateShort, formatINR, formatQty, formatRate, moneyNumber, qtyNumber, roundHalfAway, todayISO } from "../../lib/format";
+import { emptyPaymentDetails, paymentDetailsPayload, paymentDetailFieldsFrom, rowPaymentError, type PaymentDetailFields } from "../../lib/payment-details";
 import { useShop } from "../../lib/shop-context";
 import { pushToast } from "../../lib/toast-bus";
 import { useDebounced } from "../../lib/use-debounced";
+import { PayModeSelect, PaymentDetailInputs, PaymentSummaryText } from "../payment-fields";
 import { PartySelect, ProductSearch } from "../pickers";
 import { RecordPaymentModal } from "../settlement";
 import { DocNo, DueText, Money, SearchBox, StatusBadge, SupplyText } from "../widgets";
@@ -108,7 +110,7 @@ type Line = {
   expiryDate: string;
 };
 
-type PayRow = { key: string; mode: PayMode; amount: string; note: string };
+type PayRow = { key: string; mode: PayMode; amount: string; note: string } & PaymentDetailFields;
 
 export function PurchaseBillEditPage() {
   const { id } = useParams();
@@ -169,7 +171,7 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
   const [discountPct, setDiscountPct] = useState("");
   const [lines, setLines] = useState<Line[]>(() => (doc?.lines ?? []).map((line) => lineFromBill(line, products.get(line.productId)!)));
   const [pays, setPays] = useState<PayRow[]>(() =>
-    (doc?.payments ?? []).filter((pay) => pay.status === "draft").map((pay) => ({ key: pay.id, mode: pay.mode, amount: String(pay.amount), note: pay.note })),
+    (doc?.payments ?? []).filter((pay) => pay.status === "draft").map((pay) => ({ key: pay.id, mode: pay.mode, amount: String(pay.amount), note: pay.note, ...paymentDetailFieldsFrom(pay) })),
   );
   const [error, setError] = useState<string | null>(null);
   const [payOpen, setPayOpen] = useState(false);
@@ -193,6 +195,7 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
   const rupeeDiscount = discountParsed.invalid ? 0 : discountMode === "pct" ? moneyNumber((subtotal * discountParsed.value) / 100) : moneyNumber(discountParsed.value);
   const preview = previewTax(lineInputs, taxMode, supply, rupeeDiscount);
   const expiredRows = lines.filter((line) => line.expiryDate && line.expiryDate < docDate).map((line) => line.key);
+  const paymentError = pays.map((pay) => rowPaymentError(pay.mode, pay, pay.amount)).find((message) => message) ?? null;
 
   function buildLines(): PurchaseLineInput[] {
     if (expiredRows.length) throw new Error("Expiry date must be on or after the bill date");
@@ -220,7 +223,13 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
 
   const save = useMutation({
     mutationFn: () => {
-      const payments: SettlementInput[] = pays.filter((pay) => Number(pay.amount) > 0).map((pay) => ({ mode: pay.mode, amount: moneyNumber(Number(pay.amount)), note: pay.note.trim() || undefined }));
+      if (paymentError) throw new Error(paymentError);
+      const payments: SettlementInput[] = pays.filter((pay) => Number(pay.amount) > 0).map((pay) => ({
+        mode: pay.mode,
+        amount: moneyNumber(Number(pay.amount)),
+        note: pay.note.trim() || undefined,
+        ...paymentDetailsPayload(pay.mode, pay),
+      }));
       const body = {
         supplierId: supplier?.id ?? "",
         docDate,
@@ -288,8 +297,8 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
           ) : (
             <>
               {!isNew ? <Button variant="danger" onClick={() => remove.mutate()}>Delete draft</Button> : null}
-              <Button disabled={save.isPending || discountParsed.invalid} onClick={() => save.mutate()}>Save draft</Button>
-              {!isNew ? <Button variant="primary" disabled={discountParsed.invalid} onClick={() => post.mutate()}>Post bill</Button> : null}
+              <Button disabled={save.isPending || discountParsed.invalid || Boolean(paymentError)} onClick={() => save.mutate()}>Save draft</Button>
+              {!isNew ? <Button variant="primary" disabled={discountParsed.invalid || Boolean(paymentError)} onClick={() => post.mutate()}>Post bill</Button> : null}
             </>
           )
         }
@@ -381,19 +390,22 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
             {!posted ? (
               <div className="space-y-2">
                 <div className="text-[12px] font-medium text-ink-secondary">Draft payments</div>
-                {pays.map((pay) => (
-                  <div key={pay.key} className="flex gap-1">
-                    <Select value={pay.mode} onChange={(event) => setPays((rows) => rows.map((row) => row.key === pay.key ? { ...row, mode: event.target.value as PayMode } : row))}>
-                      <option value="cash">Cash</option>
-                      <option value="upi">UPI</option>
-                      <option value="bank">Bank</option>
-                    </Select>
-                    <Input className="w-24" value={pay.amount} onChange={(event) => setPays((rows) => rows.map((row) => row.key === pay.key ? { ...row, amount: event.target.value } : row))} />
-                    <Input value={pay.note} placeholder="Note" onChange={(event) => setPays((rows) => rows.map((row) => row.key === pay.key ? { ...row, note: event.target.value } : row))} />
-                    <Button size="sm" onClick={() => setPays((rows) => rows.filter((row) => row.key !== pay.key))}>×</Button>
-                  </div>
-                ))}
-                <Button size="sm" onClick={() => setPays((rows) => [...rows, { key: crypto.randomUUID(), mode: "cash", amount: "", note: "" }])}>Add payment</Button>
+                {pays.map((pay) => {
+                  const detailError = rowPaymentError(pay.mode, pay, pay.amount);
+                  return (
+                    <div key={pay.key} className="space-y-2 rounded-lg border border-border p-2">
+                      <div className="flex gap-1">
+                        <PayModeSelect className="w-28" value={pay.mode} onChange={(mode) => setPays((rows) => rows.map((row) => row.key === pay.key ? { ...row, mode } : row))} />
+                        <Input className="w-24" value={pay.amount} onChange={(event) => setPays((rows) => rows.map((row) => row.key === pay.key ? { ...row, amount: event.target.value } : row))} />
+                        <Input value={pay.note} placeholder="Note" onChange={(event) => setPays((rows) => rows.map((row) => row.key === pay.key ? { ...row, note: event.target.value } : row))} />
+                        <Button size="sm" onClick={() => setPays((rows) => rows.filter((row) => row.key !== pay.key))}>×</Button>
+                      </div>
+                      {pay.mode !== "cash" ? <PaymentDetailInputs mode={pay.mode} fields={pay} onChange={(fields) => setPays((rows) => rows.map((row) => row.key === pay.key ? { ...row, ...fields } : row))} /> : null}
+                      {detailError ? <p className="text-[12px] text-[#B42318]">{detailError}</p> : null}
+                    </div>
+                  );
+                })}
+                <Button size="sm" onClick={() => setPays((rows) => [...rows, { key: crypto.randomUUID(), mode: "cash", amount: "", note: "", ...emptyPaymentDetails() }])}>Add payment</Button>
               </div>
             ) : null}
           </Card>
@@ -411,7 +423,7 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
               columns={[
                 { key: "doc", header: "Payment", render: (row) => row.docNo || "Draft" },
                 { key: "date", header: "Date", render: (row) => formatDateShort(row.docDate) },
-                { key: "mode", header: "Mode", render: (row) => row.mode },
+                { key: "mode", header: "Mode", render: (row) => <PaymentSummaryText row={row} /> },
                 { key: "amount", header: "Amount", align: "right" as const, render: (row) => <Money value={row.amount} /> },
                 { key: "status", header: "Status", render: (row) => <StatusBadge status={row.status} /> },
               ]}
@@ -505,7 +517,7 @@ export function PaymentsPage() {
               { key: "date", header: "Date", render: (row) => formatDateShort(row.docDate) },
               { key: "bill", header: "Bill", render: (row) => <DocNo docNo={row.purchaseBillDocNo} href={`/purchases/${row.purchaseBillId}`} /> },
               { key: "supplier", header: "Supplier", render: (row) => row.supplierName },
-              { key: "mode", header: "Mode", render: (row) => row.mode },
+              { key: "mode", header: "Mode", render: (row) => <PaymentSummaryText row={row} /> },
               { key: "amount", header: "Amount", align: "right" as const, render: (row) => <Money value={row.amount} /> },
               { key: "status", header: "Status", render: (row) => <StatusBadge status={row.status} /> },
               { key: "act", header: "", align: "right" as const, render: (row) => row.status === "posted" ? <Link to={printHref("payments", row.id)} className="text-[12px] font-medium text-brand">Print</Link> : <PostDraft id={row.id} kind="payment" /> },

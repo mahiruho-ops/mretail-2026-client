@@ -9,6 +9,7 @@ import { PageBody, PageHeader } from "../../components/layout/shell";
 import { Badge, Button, Card, DataTable, ErrorBanner, Field, Input, Pagination, Select, SlideOverDrawer, Switch, TextArea, type Column } from "../../components/ui/ui";
 import { GST_STATES, validateGstin } from "../../lib/gst";
 import { formatDateShort, formatINR, todayISO } from "../../lib/format";
+import { formatPaymentSummary } from "../../lib/payment-details";
 import { useShop } from "../../lib/shop-context";
 import { pushToast } from "../../lib/toast-bus";
 import { useDebounced } from "../../lib/use-debounced";
@@ -236,7 +237,7 @@ export function CustomerDetailPage() {
             empty={<div>No posted invoices</div>}
           />
         </Card>
-        <SimpleDocs title="Receipts" rows={(ledger.data?.receipts ?? []).map((row) => ({ id: row.id, docNo: row.docNo, date: row.docDate, amount: row.amount, extra: row.mode }))} />
+        <SimpleDocs title="Receipts" rows={(ledger.data?.receipts ?? []).map((row) => ({ id: row.id, docNo: row.docNo, date: row.docDate, amount: row.amount, extra: formatPaymentSummary(row) }))} />
         <SimpleDocs title="Credit notes" rows={(ledger.data?.creditNotes ?? []).map((row) => ({ id: row.id, docNo: row.docNo, date: row.docDate, amount: row.grandTotal, href: `/credit-notes/${row.id}` }))} />
         {ledger.isError ? <ErrorBanner message={errorText(ledger.error)} /> : null}
       </PageBody>
@@ -276,7 +277,7 @@ export function SupplierDetailPage() {
             empty={<div>No posted bills</div>}
           />
         </Card>
-        <SimpleDocs title="Payments" rows={(ledger.data?.payments ?? []).map((row) => ({ id: row.id, docNo: row.docNo, date: row.docDate, amount: row.amount, extra: row.mode }))} />
+        <SimpleDocs title="Payments" rows={(ledger.data?.payments ?? []).map((row) => ({ id: row.id, docNo: row.docNo, date: row.docDate, amount: row.amount, extra: formatPaymentSummary(row) }))} />
         <SimpleDocs title="Debit notes" rows={(ledger.data?.debitNotes ?? []).map((row) => ({ id: row.id, docNo: row.docNo, date: row.docDate, amount: row.grandTotal, href: `/debit-notes/${row.id}` }))} />
       </PageBody>
       <RecordPaymentModal open={Boolean(payFor)} billId={payFor?.id ?? ""} due={payFor?.due ?? 0} label={payFor?.label ?? ""} onClose={() => setPayFor(null)} />

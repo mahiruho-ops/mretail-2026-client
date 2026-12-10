@@ -1,6 +1,6 @@
 import { apiGet, apiSend, type QueryParams } from "./http";
 import { companyPath, qs } from "./paths";
-import type { CreditNote, CreditNoteRow, Page, PayMode, Receipt, SaleInvoice, SaleInvoiceRow, TaxMode } from "./types";
+import type { CreditNote, CreditNoteRow, Page, PayMode, PaymentDetailInput, Receipt, SaleInvoice, SaleInvoiceRow, TaxMode } from "./types";
 
 export type SaleLineInput = {
   productId: string;
@@ -17,7 +17,15 @@ export type SaleReceiptInput = {
   mode: PayMode;
   amount: number;
   note?: string;
-};
+} & PaymentDetailInput;
+
+export type ReceiptInput = {
+  saleInvoiceId: string;
+  docDate: string;
+  mode: PayMode;
+  amount: number;
+  note?: string;
+} & PaymentDetailInput;
 
 export type SaleInput = {
   customerId: string;
@@ -60,7 +68,7 @@ export function listReceipts(companyId: string, query: QueryParams = {}) {
   return apiGet<Page<Receipt>>(companyPath(companyId, `/receipts${qs(query)}`));
 }
 
-export function createReceipt(companyId: string, body: { saleInvoiceId: string; docDate: string; mode: PayMode; amount: number; note?: string }) {
+export function createReceipt(companyId: string, body: ReceiptInput) {
   return apiSend<Receipt>("POST", companyPath(companyId, "/receipts"), body);
 }
 

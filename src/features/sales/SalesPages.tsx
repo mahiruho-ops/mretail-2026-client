@@ -27,6 +27,7 @@ import { formatDateShort, formatINR, formatQty, moneyNumber, qtyNumber, todayISO
 import { useShop } from "../../lib/shop-context";
 import { pushToast } from "../../lib/toast-bus";
 import { useDebounced } from "../../lib/use-debounced";
+import { PaymentSummaryText } from "../payment-fields";
 import { RecordReceiptModal } from "../settlement";
 import { DocNo, DueText, Money, SearchBox, StatusBadge, SupplyText } from "../widgets";
 
@@ -152,6 +153,22 @@ export function SaleInvoiceDetailPage() {
             empty={<div>No lines</div>}
           />
         </Card>
+        {invoice.data && invoice.data.receipts.some((row) => row.status === "posted") ? (
+          <Card className="overflow-hidden">
+            <div className="border-b px-4 py-3 text-[13px] font-medium">Receipts</div>
+            <DataTable
+              columns={[
+                { key: "doc", header: "Receipt", render: (row) => row.docNo || "Draft" },
+                { key: "date", header: "Date", render: (row) => formatDateShort(row.docDate) },
+                { key: "mode", header: "Mode", render: (row) => <PaymentSummaryText row={row} /> },
+                { key: "amount", header: "Amount", align: "right" as const, render: (row) => <Money value={row.amount} /> },
+              ]}
+              rows={invoice.data.receipts.filter((row) => row.status === "posted")}
+              rowKey={(row) => row.id}
+              empty={<div>No receipts</div>}
+            />
+          </Card>
+        ) : null}
       </PageBody>
       <RecordReceiptModal open={open} invoiceId={id} due={due} label={invoice.data?.docNo ?? ""} onClose={() => setOpen(false)} />
     </>
@@ -182,7 +199,7 @@ export function ReceiptsPage() {
               { key: "date", header: "Date", render: (row) => formatDateShort(row.docDate) },
               { key: "invoice", header: "Invoice", render: (row) => <DocNo docNo={row.saleInvoiceDocNo} href={`/sales/${row.saleInvoiceId}`} /> },
               { key: "customer", header: "Customer", render: (row) => row.customerName },
-              { key: "mode", header: "Mode", render: (row) => row.mode },
+              { key: "mode", header: "Mode", render: (row) => <PaymentSummaryText row={row} /> },
               { key: "amount", header: "Amount", align: "right" as const, render: (row) => <Money value={row.amount} /> },
               { key: "status", header: "Status", render: (row) => <StatusBadge status={row.status} /> },
               { key: "act", header: "", align: "right" as const, render: (row) => row.status === "posted" ? <Link to={printHref("receipts", row.id)} className="text-[12px] text-brand">Print</Link> : <DraftActions id={row.id} kind="receipt" onDone={() => queryClient.invalidateQueries({ queryKey: ["receipts", companyId] })} /> },

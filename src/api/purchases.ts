@@ -1,6 +1,6 @@
 import { apiGet, apiSend, type QueryParams } from "./http";
 import { companyPath, qs } from "./paths";
-import type { DebitNote, DebitNoteRow, Page, PayMode, Payment, PurchaseBill, PurchaseBillRow, TaxMode } from "./types";
+import type { DebitNote, DebitNoteRow, Page, PayMode, Payment, PaymentDetailInput, PurchaseBill, PurchaseBillRow, TaxMode } from "./types";
 
 export type PurchaseLineInput = {
   productId: string;
@@ -20,7 +20,15 @@ export type SettlementInput = {
   mode: PayMode;
   amount: number;
   note?: string;
-};
+} & PaymentDetailInput;
+
+export type PaymentInput = {
+  purchaseBillId: string;
+  docDate: string;
+  mode: PayMode;
+  amount: number;
+  note?: string;
+} & PaymentDetailInput;
 
 export type PurchaseInput = {
   supplierId: string;
@@ -61,11 +69,11 @@ export function listPayments(companyId: string, query: QueryParams = {}) {
   return apiGet<Page<Payment>>(companyPath(companyId, `/payments${qs(query)}`));
 }
 
-export function createPayment(companyId: string, body: { purchaseBillId: string; docDate: string; mode: PayMode; amount: number; note?: string }) {
+export function createPayment(companyId: string, body: PaymentInput) {
   return apiSend<Payment>("POST", companyPath(companyId, "/payments"), body);
 }
 
-export function updatePayment(companyId: string, id: string, body: { docDate?: string; mode?: PayMode; amount?: number; note?: string }) {
+export function updatePayment(companyId: string, id: string, body: Partial<Omit<PaymentInput, "purchaseBillId">>) {
   return apiSend<Payment>("PATCH", companyPath(companyId, `/payments/${id}`), body);
 }
 

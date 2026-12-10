@@ -14,8 +14,10 @@ import { printHref } from "../../components/layout/nav";
 import { Badge, Button, ErrorBanner, Input, Modal, Select } from "../../components/ui/ui";
 import { GST_SLABS, previewTax, supplyTypeFor } from "../../lib/gst";
 import { formatINR, formatQty, formatRate, moneyNumber, qtyNumber, roundHalfAway, todayISO } from "../../lib/format";
+import { emptyPaymentDetails, paymentDetailsPayload, rowPaymentError, type PaymentDetailFields } from "../../lib/payment-details";
 import { useShop } from "../../lib/shop-context";
 import { pushToast } from "../../lib/toast-bus";
+import { PaymentDetailInputs } from "../payment-fields";
 import { ProductSearch } from "../pickers";
 
 type EditorLine = {
@@ -34,7 +36,7 @@ type EditorLine = {
   unitMrp: number | null;
 };
 
-type ReceiptRow = { key: string; mode: PayMode; amount: string };
+type ReceiptRow = { key: string; mode: PayMode; amount: string } & PaymentDetailFields;
 
 export function SalesPosPage() {
   const { id } = useParams();
@@ -64,7 +66,7 @@ export function SalesPosPage() {
   const [discountMode, setDiscountMode] = useState<"inr" | "pct">("inr");
   const [discountPct, setDiscountPct] = useState("");
   const [lines, setLines] = useState<EditorLine[]>([]);
-  const [receipts, setReceipts] = useState<ReceiptRow[]>([{ key: "cash", mode: "cash", amount: "" }, { key: "upi", mode: "upi", amount: "" }, { key: "bank", mode: "bank", amount: "" }]);
+  const [receipts, setReceipts] = useState<ReceiptRow[]>(blankReceipts);
   const [loaded, setLoaded] = useState("");
   const [baseline, setBaseline] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -115,14 +117,15 @@ export function SalesPosPage() {
           unitMrp: line.mrp == null ? null : line.mrp / (line.factor || 1),
         };
       });
-      const nextReceipts: ReceiptRow[] = [
-        { key: "cash", mode: "cash", amount: "" },
-        { key: "upi", mode: "upi", amount: "" },
-        { key: "bank", mode: "bank", amount: "" },
-      ];
+      const nextReceipts = blankReceipts();
       for (const receipt of invoice.data.receipts) {
         const slot = nextReceipts.find((row) => row.mode === receipt.mode);
-        if (slot) slot.amount = String(Number(slot.amount || 0) + receipt.amount);
+        if (!slot) continue;
+        slot.amount = String(Number(slot.amount || 0) + receipt.amount);
+        if (!slot.referenceNo && receipt.referenceNo) slot.referenceNo = receipt.referenceNo;
+        if (!slot.upiId && receipt.upiId) slot.upiId = receipt.upiId;
+        if (!slot.cardLast4 && receipt.cardLast4) slot.cardLast4 = receipt.cardLast4;
+        if (!slot.cardNetwork && receipt.cardNetwork) slot.cardNetwork = receipt.cardNetwork;
       }
       const expectedTax = invoice.data.saleType === "wholesale" ? company.wholesaleTaxMode : company.retailTaxMode;
       setCustomer(party);
@@ -188,7 +191,7 @@ export function SalesPosPage() {
     credit: "0",
     billDiscount: "0.00",
     lines: [],
-    receipts: [{ key: "cash", mode: "cash", amount: "" }, { key: "upi", mode: "upi", amount: "" }, { key: "bank", mode: "bank", amount: "" }],
+    receipts: blankReceipts(),
   }));
 
   function changeSaleType(next: "retail" | "wholesale") {
@@ -250,6 +253,8 @@ export function SalesPosPage() {
     if (creditOver) throw new Error(`Credit cannot exceed ${formatINR(creditCap)}`);
     if (discountParsed.invalid) throw new Error("Bill discount cannot be negative");
     if (preview.billDiscountOver) throw new Error(`Bill discount cannot exceed ${formatINR(preview.subtotalAfterLineDiscount)}`);
+    const receiptError = receipts.map((row) => rowPaymentError(row.mode, row, row.amount)).find((message) => message);
+    if (receiptError) throw new Error(receiptError);
     const body = {
       customerId: customer.id,
       staffId,
@@ -260,7 +265,7 @@ export function SalesPosPage() {
       discountAmount: rupeeDiscount,
       creditToApply: creditValue,
       lines: linePayload(),
-      receipts: receipts.filter((row) => Number(row.amount) > 0).map((row) => ({ mode: row.mode, amount: moneyNumber(Number(row.amount)), docDate })),
+      receipts: receipts.filter((row) => Number(row.amount) > 0).map((row) => ({ mode: row.mode, amount: moneyNumber(Number(row.amount)), docDate, ...paymentDetailsPayload(row.mode, row) })),
     };
     return id ? updateSaleInvoice(companyId, id, body) : createSaleInvoice(companyId, body);
   }
@@ -322,8 +327,9 @@ export function SalesPosPage() {
     },
   });
 
+  const receiptDetailError = receipts.map((row) => rowPaymentError(row.mode, row, row.amount)).find((message) => message) ?? null;
   const cashBlocked = Boolean(customer?.isCash) && !settled;
-  const postBlocked = readOnly || post.isPending || cashBlocked || staffInactive || overpaid || creditOver || discountParsed.invalid || preview.billDiscountOver || lines.length === 0 || !customer;
+  const postBlocked = readOnly || post.isPending || cashBlocked || staffInactive || overpaid || creditOver || discountParsed.invalid || preview.billDiscountOver || Boolean(receiptDetailError) || lines.length === 0 || !customer;
   const postRef = useRef(postBlocked);
   postRef.current = postBlocked;
   const postNow = useRef(post.mutate);
@@ -494,17 +500,32 @@ export function SalesPosPage() {
             {creditOver ? <div className="rounded-lg bg-[#FEF3F2] px-3 py-2 text-[12.5px] text-[#B42318]">Credit cannot exceed {formatINR(creditCap)}.</div> : null}
             {overpaid ? <div className="rounded-lg bg-[#FEF3F2] px-3 py-2 text-[12.5px] text-[#B42318]">Receipts plus credit cannot exceed the grand total.</div> : null}
             <div className="space-y-2">
-              {receipts.map((row) => (
-                <div key={row.key} className="flex items-center gap-2">
-                  <span className="w-12 capitalize text-ink-secondary">{row.mode}</span>
-                  <Input disabled={readOnly} value={row.amount} onChange={(event) => setReceipts((rows) => rows.map((item) => item.key === row.key ? { ...item, amount: event.target.value } : item))} />
-                  <Button size="sm" disabled={readOnly} onClick={() => {
-                    const others = receipts.filter((item) => item.key !== row.key).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
-                    const exact = Math.max(0, moneyNumber(preview.grandTotal - creditValue - others));
-                    setReceipts((rows) => rows.map((item) => item.key === row.key ? { ...item, amount: exact.toFixed(2) } : item));
-                  }}>Exact</Button>
-                </div>
-              ))}
+              {receipts.map((row) => {
+                const showDetails = row.mode !== "cash" && (Number(row.amount) > 0 || Boolean(row.referenceNo || row.upiId || row.cardLast4 || row.cardNetwork));
+                const detailError = rowPaymentError(row.mode, row, row.amount);
+                return (
+                  <div key={row.key} className="space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <span className="w-12 capitalize text-ink-secondary">{row.mode}</span>
+                      <Input disabled={readOnly} value={row.amount} onChange={(event) => setReceipts((rows) => rows.map((item) => item.key === row.key ? { ...item, amount: event.target.value } : item))} />
+                      <Button size="sm" disabled={readOnly} onClick={() => {
+                        const others = receipts.filter((item) => item.key !== row.key).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+                        const exact = Math.max(0, moneyNumber(preview.grandTotal - creditValue - others));
+                        setReceipts((rows) => rows.map((item) => item.key === row.key ? { ...item, amount: exact.toFixed(2) } : item));
+                      }}>Exact</Button>
+                    </div>
+                    {showDetails ? (
+                      <PaymentDetailInputs
+                        mode={row.mode}
+                        fields={row}
+                        disabled={readOnly}
+                        onChange={(fields) => setReceipts((rows) => rows.map((item) => item.key === row.key ? { ...item, ...fields } : item))}
+                      />
+                    ) : null}
+                    {detailError ? <div className="text-[12px] text-[#B42318]">{detailError}</div> : null}
+                  </div>
+                );
+              })}
             </div>
             {cashBlocked ? <div className="rounded-lg bg-[#FEF5E7] px-3 py-2 text-[12.5px] text-[#9A5B13]">Walk-in cash must be paid in full before posting.</div> : null}
           </div>
@@ -520,7 +541,7 @@ export function SalesPosPage() {
             {staffInactive ? <div className="rounded-lg border border-[#F0D3A8] bg-[#FEF5E7] px-3 py-2 text-[12.5px] text-[#9A5B13]">Selected staff member is inactive — pick another active staff member or clear before posting.</div> : null}
             <div className="flex gap-2">
             {id && !readOnly ? <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>Delete</Button> : null}
-            <Button className="flex-1" disabled={readOnly || save.isPending || discountParsed.invalid} onClick={() => save.mutate()}>Save draft</Button>
+            <Button className="flex-1" disabled={readOnly || save.isPending || discountParsed.invalid || Boolean(receiptDetailError)} onClick={() => save.mutate()}>Save draft</Button>
             <Button className="flex-1" variant="primary" disabled={postBlocked} onClick={() => post.mutate()}>{dirty || !id ? "Save & post" : "Post & print"}</Button>
             </div>
           </div>
@@ -535,6 +556,10 @@ export function SalesPosPage() {
       </Modal>
     </div>
   );
+}
+
+function blankReceipts(): ReceiptRow[] {
+  return (["cash", "upi", "card", "bank"] as const).map((mode) => ({ key: mode, mode, amount: "", ...emptyPaymentDetails() }));
 }
 
 function parsedBillDiscount(raw: string): { value: number; invalid: boolean } {
@@ -561,7 +586,7 @@ function draftKey(draft: { customerId: string; staffId: string | null; saleType:
     credit: draft.credit,
     billDiscount: draft.billDiscount,
     lines: draft.lines.map((line) => ({ productId: line.product.id, unitId: line.unitId, qty: line.qty, rate: line.rate, discount: line.discount, gstPercent: line.gstPercent, gstOverridden: line.gstOverridden, lotId: line.lotId })),
-    receipts: draft.receipts.map((row) => ({ mode: row.mode, amount: row.amount })),
+    receipts: draft.receipts.map((row) => ({ mode: row.mode, amount: row.amount, referenceNo: row.referenceNo, upiId: row.upiId, cardLast4: row.cardLast4, cardNetwork: row.cardNetwork })),
   });
 }
 

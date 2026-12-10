@@ -7,7 +7,20 @@ export type Page<T> = {
 
 export type TaxMode = "inclusive" | "exclusive";
 export type DocStatus = "draft" | "posted";
-export type PayMode = "cash" | "upi" | "bank";
+export type PayMode = "cash" | "upi" | "card" | "bank";
+export type CardNetwork = "visa" | "mastercard" | "rupay" | "amex" | "other";
+export type PaymentDetails = {
+  referenceNo: string | null;
+  upiId: string | null;
+  cardLast4: string | null;
+  cardNetwork: CardNetwork | null;
+};
+export type PaymentDetailInput = {
+  referenceNo?: string | null;
+  upiId?: string | null;
+  cardLast4?: string | null;
+  cardNetwork?: CardNetwork | null;
+};
 export type SupplyType = "intra" | "inter";
 
 export type Me = { id: string; email: string; fullName: string };
@@ -161,11 +174,11 @@ export type CustomerLedger = {
     id: string;
     docNo: string;
     docDate: string;
-    mode: string;
+    mode: PayMode;
     amount: number;
     saleInvoiceId: string;
     saleInvoiceDocNo: string;
-  }>;
+  } & PaymentDetails>;
   creditNotes: Array<{
     id: string;
     docNo: string;
@@ -204,11 +217,11 @@ export type SupplierLedger = {
     id: string;
     docNo: string;
     docDate: string;
-    mode: string;
+    mode: PayMode;
     amount: number;
     purchaseBillId: string;
     purchaseBillDocNo: string;
-  }>;
+  } & PaymentDetails>;
   debitNotes: Array<{
     id: string;
     docNo: string;
@@ -304,7 +317,7 @@ export type DraftPayment = {
   mode: PayMode;
   amount: number;
   note: string;
-};
+} & PaymentDetails;
 
 export type PurchaseBill = {
   id: string;
@@ -407,7 +420,7 @@ export type Payment = {
   amount: number;
   note: string;
   due: number;
-};
+} & PaymentDetails;
 
 export type Receipt = {
   id: string;
@@ -422,7 +435,7 @@ export type Receipt = {
   amount: number;
   note: string;
   due: number;
-};
+} & PaymentDetails;
 
 export type AdjustmentLine = {
   id: string;
@@ -656,4 +669,173 @@ export type PrintVoucher = {
   sourceGrandTotal: number;
   company: PrintCompany;
   party: PrintParty;
+} & PaymentDetails;
+
+export type ReportName = "sales" | "purchases" | "stock" | "expiry";
+
+export type ReportResponse<S, R> = {
+  meta: {
+    report: ReportName;
+    generatedAt: string;
+    company: {
+      legalName: string;
+      gstin: string;
+      address: string;
+      stateCode: string;
+      stateName: string;
+      phone: string;
+    };
+    filters: Record<string, string | number | boolean | null>;
+  };
+  summary: S;
+  items: R[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export type SalesReportRow = {
+  id: string;
+  docDate: string;
+  docNo: string;
+  customerId: string;
+  customerName: string;
+  customerGstin: string | null;
+  staffName: string | null;
+  saleType: "retail" | "wholesale";
+  taxMode: TaxMode;
+  supplyType: SupplyType;
+  discountAmount: number;
+  taxableTotal: number;
+  cgstTotal: number;
+  sgstTotal: number;
+  igstTotal: number;
+  totalTax: number;
+  roundOff: number;
+  grandTotal: number;
+  paidAmount: number;
+  creditNoteAmount: number;
+  dueAmount: number;
+};
+
+export type SalesReportSummary = {
+  invoiceCount: number;
+  retailCount: number;
+  wholesaleCount: number;
+  discountTotal: number;
+  taxableTotal: number;
+  cgstTotal: number;
+  sgstTotal: number;
+  igstTotal: number;
+  totalTax: number;
+  roundOffTotal: number;
+  grandTotal: number;
+  paidTotal: number;
+  creditNoteTotal: number;
+  dueTotal: number;
+  unappliedCreditTotal: number | null;
+};
+
+export type PurchaseReportRow = {
+  id: string;
+  docDate: string;
+  docNo: string;
+  supplierId: string;
+  supplierName: string;
+  supplierGstin: string | null;
+  taxMode: TaxMode;
+  supplyType: SupplyType;
+  discountAmount: number;
+  taxableTotal: number;
+  cgstTotal: number;
+  sgstTotal: number;
+  igstTotal: number;
+  totalTax: number;
+  roundOff: number;
+  grandTotal: number;
+  paidAmount: number;
+  debitNoteAmount: number;
+  dueAmount: number;
+};
+
+export type PurchaseReportSummary = {
+  billCount: number;
+  discountTotal: number;
+  taxableTotal: number;
+  cgstTotal: number;
+  sgstTotal: number;
+  igstTotal: number;
+  totalTax: number;
+  roundOffTotal: number;
+  grandTotal: number;
+  paidTotal: number;
+  debitNoteTotal: number;
+  dueTotal: number;
+  unappliedCreditTotal: number | null;
+};
+
+export type StockReportRow = {
+  productId: string;
+  sku: string;
+  productName: string;
+  hsn: string;
+  gstPercent: number;
+  unitCode: string;
+  unitName: string;
+  isActive: boolean;
+  activeLotCount: number;
+  qtyOnHand: number;
+  sellableQty: number;
+  expiredQty: number;
+  avgUnitCost: number;
+  stockValueAtCost: number;
+  sellableValueAtCost: number;
+  expiredValueAtCost: number;
+  nextLotMrp: number | null;
+};
+
+export type StockReportSummary = {
+  productCount: number;
+  inStockProductCount: number;
+  zeroStockProductCount: number;
+  totalQtyOnHand: number;
+  totalSellableQty: number;
+  totalExpiredQty: number;
+  totalStockValueAtCost: number;
+  totalSellableValueAtCost: number;
+  totalExpiredValueAtCost: number;
+};
+
+export type ExpiryReportRow = {
+  lotId: string;
+  productId: string;
+  sku: string;
+  productName: string;
+  batchNo: string | null;
+  expiryDate: string;
+  daysToExpiry: number;
+  expiryStatus: "expired" | "expiring_soon" | "valid";
+  qtyOnHand: number;
+  unitCode: string;
+  unitName: string;
+  unitCost: number;
+  mrp: number | null;
+  valueAtCost: number;
+  sourceType: "purchase_bill" | "opening_stock";
+  sourceId: string;
+  sourceDocNo: string | null;
+  sourceDocDate: string | null;
+};
+
+export type ExpiryReportSummary = {
+  lotCount: number;
+  expiredLotCount: number;
+  expiringSoonLotCount: number;
+  validLotCount: number;
+  totalQty: number;
+  expiredQty: number;
+  expiringSoonQty: number;
+  totalValueAtCost: number;
+  expiredValueAtCost: number;
+  expiringSoonValueAtCost: number;
 };

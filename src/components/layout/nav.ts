@@ -5,6 +5,7 @@ import {
   ClipboardList,
   CreditCard,
   FileText,
+  BarChart3,
   LayoutDashboard,
   Package,
   Scale,
@@ -55,6 +56,10 @@ export const NAV: NavGroup[] = [
       { to: "/debit-notes", label: "Debit Notes", icon: Scale },
       { to: "/suppliers", label: "Suppliers & Balances", icon: Building2 },
     ],
+  },
+  {
+    label: "Reports",
+    items: [{ to: "/reports", label: "Reports", icon: BarChart3 }],
   },
   {
     label: "Shop & Team",

@@ -467,5 +467,140 @@ _(Coding agent appends entries here, oldest first.)_
 - **Blockers:** None.
 - **Supervisor review:** **Approved (Iteration 2) — Phase 9 (v1.1) Complete.** Verified `npx tsc --noEmit` and `npm run build` pass (0 errors) and audited all 4 updated files (`gst.ts`, `PosPage.tsx`, `PurchasePages.tsx`, `ProductsPages.tsx`). All 3 Iteration 1 items are cleanly resolved: (1) `PosPage.tsx:320` restricts the generic `Lots changed` modal to `err.status === 400`, so `409 Conflict` low-MRP post errors always display verbatim in `<ErrorBanner>`; (2) negative and non-numeric bill discounts show an inline warning and block Save draft / Post on both POS and Purchase Bills, and `gst.ts:143` wraps running-total subtraction in `roundHalfAway(..., 2)`; (3) POS service rows display the `Service` info chip without a `base` qty, and `ProductsPages.tsx` `LotsDrawer` + `LotRailRow` now display `MRP` consistently with `StockExplorerPage`. v1.1 (Backend + Client) is signed off!
 
+---
+
+### Phase 10 — v1.1.1 Client Updates: Card Mode & Optional Card / UPI / Bank Payment Details
+
+> **Backend Readiness:** Complete & tested (`backend/docs/v1.1.1-card-upi-payment-details-api-plan.md`, migration `009_card_upi_payment_details.sql`, 85/85 automated tests passing + 15/15 manual API checks passing). Read **Section 5 & Section 6** of `backend/docs/v1.1.1-card-upi-payment-details-api-plan.md` before coding.
+
+**Goal:** Add `"card"` as a payment mode alongside `"cash"`, `"upi"`, and `"bank"` across Sales/POS and Purchases, capture optional PCI-safe payment metadata (`referenceNo`, `upiId`, `cardLast4`, `cardNetwork`), and render those details cleanly across lists, details, party ledgers, and voucher prints.
+
+**Scope & Exact Tasks:**
+
+1. **Types & API Clients (`src/api/types.ts`, `src/api/sales.ts`, `src/api/purchases.ts`, `src/api/balances.ts`, `src/api/prints.ts`):**
+   - Expand `PayMode` to `"cash" | "upi" | "card" | "bank"`.
+   - Add `CardNetwork = "visa" | "mastercard" | "rupay" | "amex" | "other"` and `PaymentDetails = { referenceNo: string | null; upiId: string | null; cardLast4: string | null; cardNetwork: CardNetwork | null }`.
+   - Extend `Receipt`, `Payment`, inline `SaleInvoice["receipts"][number]`, inline `PurchaseBill["payments"][number]`, `CustomerBalance["receipts"][number]`, `SupplierBalance["payments"][number]`, and `PrintVoucher` with `PaymentDetails`.
+   - Extend create/update payloads (`ReceiptInput`, `PaymentInput`, inline `SaleReceiptInput`, `SettlementInput`) to accept optional `referenceNo?: string | null`, `upiId?: string | null`, `cardLast4?: string | null`, `cardNetwork?: CardNetwork | null`.
+
+2. **Shared Helper (`src/lib/payment-details.ts`):**
+   - `CARD_NETWORKS`: `[{ value: "visa", label: "Visa" }, { value: "mastercard", label: "Mastercard" }, { value: "rupay", label: "RuPay" }, { value: "amex", label: "Amex" }, { value: "other", label: "Other" }]`.
+   - `validatePaymentDetails(mode, fields)`: returns a plain-English error string or `null` (optional fields; when non-empty, `cardLast4` must match `/^[0-9]{4}$/`, `upiId` must match `/^[^\s@]+@[^\s@]+$/` and length `<= 100`, `referenceNo` length `<= 100`).
+   - `paymentDetailsPayload(mode, fields)`: emits **only** fields compatible with `mode` (nothing for `cash`; `referenceNo` + `upiId` for `upi`; `referenceNo` + `cardLast4` + `cardNetwork` for `card`; `referenceNo` for `bank`), omitting blank/empty strings (or sending `null` when explicitly clearing on edit). Never send full card numbers, CVV, or expiry.
+   - `formatPaymentSummary(row)`: concise display helper e.g. `"Card · •••• 4242 (Visa) · Ref RRN123456"`, `"UPI · ravi@okhdfcbank · UTR 4321…"`, `"Bank · Ref NEFT99"`, `"Cash"` (omitting any `null` parts gracefully).
+
+3. **Record Receipt & Record Payment Modals (`src/features/settlement.tsx`):**
+   - Add `<option value="card">Card</option>` to Mode `<Select>` (`Cash`, `UPI`, `Card`, `Bank`).
+   - Render optional mode-specific detail inputs cleanly when `mode !== "cash"`:
+     - **`upi`:** `Reference / UTR (optional)` (`referenceNo`), `UPI ID (optional)` (`upiId`, placeholder `name@bank`).
+     - **`card`:** `Card last 4 digits (optional)` (`cardLast4`, `maxLength={4}`, `inputMode="numeric"` — digits only), `Card network (optional)` (`cardNetwork` `<Select>`), `RRN / Auth code (optional)` (`referenceNo`).
+     - **`bank`:** `Reference / UTR / Cheque no. (optional)` (`referenceNo`).
+   - Reset detail fields cleanly on modal open/`resetKey`, validate via `validatePaymentDetails()` before submitting, and send only compatible fields via `paymentDetailsPayload()`.
+
+4. **POS Split Receipts (`src/features/sales/PosPage.tsx`):**
+   - Add `"card"` slot alongside `"cash"`, `"upi"`, `"bank"` in `receipts` state (`cash`, `upi`, `card`, `bank`).
+   - Hydrate saved draft receipts cleanly into the 4 mode slots (including `referenceNo`, `upiId`, `cardLast4`, `cardNetwork` — note backend returns inline rows in no guaranteed order, so match by `mode`, and keep `draftKey` tracking detail fields so edits mark the draft dirty!).
+   - Keep the POS right-side checkout card **uncluttered**: only expand the compact optional detail inputs under `upi`, `card`, or `bank` when that row has `Number(row.amount) > 0` (or has an existing saved detail), keeping cash-only checkout just as fast!
+   - Validate all active receipt rows (`Number(row.amount) > 0`) via `validatePaymentDetails()` before saving/posting and include `paymentDetailsPayload()` in the payload.
+
+5. **Purchase Bill Draft Payments (`src/features/purchases/PurchasePages.tsx`):**
+   - Add `<option value="card">Card</option>` to draft payment mode `<Select>` (`Cash`, `UPI`, `Card`, `Bank`).
+   - Show compact optional mode-specific detail inputs below each non-cash draft payment row (`upi`: UTR + UPI ID; `card`: Last 4 + Network + RRN/Auth; `bank`: Ref/UTR), hydrate saved draft payment details, validate before saving, and include `paymentDetailsPayload()`.
+   - In the posted Purchase Bill **Payments** table (`PurchasePages.tsx:405`), display the payment details summary (`formatPaymentSummary`) alongside `mode`!
+
+6. **Receipts List, Payments List, Sale Detail & Party Ledgers (`SalesPages.tsx`, `PurchasePages.tsx`, `PartiesPages.tsx`):**
+   - `ReceiptsPage` (`SalesPages.tsx:180`) and `PaymentsPage` (`PurchasePages.tsx:491`): show `formatPaymentSummary(row)` in the `Mode` column (or a compact `Details` subtitle under `Mode` with `font-mono-code` for last-4/UTR).
+   - `SaleInvoiceDetailPage` (`SalesPages.tsx`): if posted receipts exist on `invoice.data.receipts`, display receipts (or keep consistent with Purchase Bill detail) showing mode + payment details.
+   - `CustomerDetailPage` & `SupplierDetailPage` (`PartiesPages.tsx:239, 279`): pass `formatPaymentSummary(row)` into `SimpleDocs` `extra` so ledgers show UTR / UPI ID / Card last-4 & network.
+
+7. **Voucher Prints (`src/features/print/PrintPage.tsx`):**
+   - Update `VoucherPrint` (`receipt` and `payment`) to display the mode + optional payment details cleanly (e.g., `Card · •••• 4242 (Visa)` and `Ref: RRN123456`, or `UPI · ravi@okhdfcbank · Ref: UTR…`) when present, keeping `@media print` pure black-on-white with `tabular-nums`.
+
+**Verification before marking Phase 10 ready for review:**
+- `npx tsc --noEmit` and `npm run build` pass with 0 errors.
+- Live browser check on Demo Medical Store covering:
+  1. POS right-side card shows `cash`, `upi`, `card`, `bank`; entering an amount on `card` reveals optional `Last 4`, `Network`, and `RRN/Auth`; entering an amount on `upi` reveals `UTR` and `UPI ID`; entering an invalid `cardLast4` (`12`) or `upiId` (`bad`) is caught client-side before sending; saving & reloading a draft with split `card` + `upi` details preserves every field (then delete the test draft).
+  2. Purchase Bill draft with an inline `card` payment (`last4`, `network`, `referenceNo`) saves, reloads cleanly with all fields, and deletes cleanly.
+  3. Record Receipt / Record Payment modals show `Card` option and mode-conditional optional detail inputs (validating `cardLast4` / `upiId`).
+  4. Zero horizontal overflow on `/pos` and `/purchases/new` at `1440px`, `1280px`, and `768px`, and `/print/receipts/:id` renders cleanly under `@media print`.
+
+#### Phase 10 — v1.1.1 Client Updates (Iteration 1)
+- **Status:** Ready for Review
+- **Files touched:** `src/api/types.ts`, `src/api/sales.ts`, `src/api/purchases.ts`, `src/lib/payment-details.ts`, `src/features/payment-fields.tsx`, `src/features/settlement.tsx`, `src/features/sales/PosPage.tsx`, `src/features/sales/SalesPages.tsx`, `src/features/purchases/PurchasePages.tsx`, `src/features/parties/PartiesPages.tsx`, `src/features/print/PrintPage.tsx`
+- **What changed:** Payment mode now includes card. Optional reference, UPI ID, card last 4, and card network are accepted only for the modes that allow them, and blank values are left off the payload. POS has a card row beside cash, UPI, and bank, and shows the extra fields only when that row has an amount or a saved detail. Purchase drafts, record receipt, and record payment do the same. Lists, the sale invoice, party ledgers, and voucher print show a short summary such as `Card · •••• 4242 (Visa) · Ref RRN123456`.
+- **Verification:** `npx tsc --noEmit` and `npm run build` passed. On Demo Medical Store, a card amount on POS revealed last 4, network, and RRN, and a UPI amount revealed UTR and UPI ID. Last 4 `12` and UPI ID `bad` blocked Save draft and Save & post. A draft with UPI ₹5 / `UTR4321` / `ravi@okhdfcbank` and card ₹10 / `4242` / Visa / `RRN123456` reloaded with every field, then was deleted. A purchase draft for Karnataka Hygiene Distributors with a card payment `1111` / RuPay / `AUTH9` reloaded with those fields, then was deleted. Record receipt offers Card and disables Save and post when last 4 is `12`; nothing was posted. Horizontal overflow was 0 on `/pos` and `/purchases/new` at 1440, 1280, and 768. Print of posted `RCT/2026-27/0008` shows `Cash` and hides the screen chrome under `@media print`.
+- **Blockers:** None. No card or UPI receipt was posted, so a voucher with last-4 or UTR text was not seen on paper.
+- **Supervisor review:** **Approved (Iteration 1) — Phase 10 (v1.1.1) Complete.** Verified `npx tsc --noEmit` and `npm run build` pass (0 errors) and audited all 11 touched files (`types.ts`, `sales.ts`, `purchases.ts`, `payment-details.ts`, `payment-fields.tsx`, `settlement.tsx`, `PosPage.tsx`, `SalesPages.tsx`, `PurchasePages.tsx`, `PartiesPages.tsx`, `PrintPage.tsx`). Clean, modular implementation: `payment-details.ts` validates PCI-safe fields and strips incompatible fields per mode; `PosPage.tsx` adds the `card` slot alongside `cash`/`upi`/`bank`, expands optional details only when active, hydrates and tracks them in `draftKey`; `SettlementModal`, `PurchasePages.tsx`, `SalesPages.tsx`, `PartiesPages.tsx`, and `VoucherPrint` all handle `card` mode and render `formatPaymentSummary` consistently. Clear to proceed to **Phase 11** (v1.2 Reports & Exports).
+
+---
+
+### Phase 11 — v1.2 Client Updates: Reports (Sales, Purchase, Stock Valuation, Expiry) + Excel & PDF Export
+
+> **Backend Readiness:** Complete & tested (`backend/docs/v1.2-reports-api-plan.md`, 91/91 automated tests passing + manual checks R1–R18 verified including Hindi Devanagari + `₹` in PDFs and `summary.unappliedCreditTotal`). Read **Section 2, Section 6 & Section 7** of `backend/docs/v1.2-reports-api-plan.md` before coding.
+
+**Goal:** Add a dedicated **Reports** workspace in the client (`/reports` with tabs or routes for **Sales**, **Purchases**, **Stock Valuation**, and **Expiry**) with full filtering, KPI summary strips, paginated tables, and 1-click **Export Excel (`.xlsx`)** and **Export PDF (`.pdf`)** downloads.
+
+**Scope & Exact Tasks:**
+
+1. **Binary Download Helper (`src/api/http.ts`) & Reports API Client (`src/api/reports.ts`, `src/api/types.ts`):**
+   - In `src/api/http.ts`, add `apiDownload(path: string, fallbackName: string): Promise<string>` using `API_BASE`, `credentials: "include"`, reusing the exact `401` redirect and `429` `RateLimitError` handling, parsing JSON error bodies into `ApiError` on `!response.ok`, extracting the filename from `Content-Disposition` (exposed via CORS), triggering a browser blob download, and revoking the object URL.
+   - Add strongly typed report interfaces in `src/api/types.ts` matching Section 2 & Section 7 of `backend/docs/v1.2-reports-api-plan.md` (`ReportResponse<S, R>`, `SalesReportRow`, `SalesReportSummary`, `PurchaseReportRow`, `PurchaseReportSummary`, `StockReportRow`, `StockReportSummary`, `ExpiryReportRow`, `ExpiryReportSummary`), including `unappliedCreditTotal: number | null` on `SalesReportSummary` and `PurchaseReportSummary`, and party display names on `meta.filters`.
+   - Create `src/api/reports.ts` exposing `getSalesReport`, `getPurchaseReport`, `getStockReport`, `getExpiryReport`, and `downloadReport(companyId, report, format, params)` (stripping `limit` / `offset` before calling `/reports/:report/export?format=xlsx|pdf`).
+
+2. **Navigation & Routing (`src/components/layout/nav.ts`, `src/App.tsx`):**
+   - Add **Reports** to the sidebar navigation (e.g., under a `Reports` nav item with `BarChart3` / `FileSpreadsheet` icon linking to `/reports`, automatically included in the command palette `COMMANDS`).
+   - Register `/reports` (and optional `/reports/:tab` or `?tab=sales|purchases|stock|expiry`) in `src/App.tsx`.
+
+3. **Reports Workspace (`src/features/reports/ReportsPage.tsx`):**
+   - Clean tab bar switching between **Sales**, **Purchases**, **Stock Valuation**, and **Expiry** (preserve active tab in URL query param `?tab=` so links/refresh work cleanly).
+   - Shared **Export bar** in header/toolbar with two crisp buttons: **Export Excel** (`.xlsx`) and **Export PDF** (`.pdf`), showing loading state while downloading, disabling with a clear inline warning if `total > 10000` (matching the server's 10,000-row export cap), and displaying any `400` server error verbatim in `<ErrorBanner>`.
+   - **Sales Report tab:**
+     - **Filters:** `From date` & `To date` (default 1st of current IST month to `todayISO()`, plus quick presets: `This month`, `Last 30 days`, `This FY`), `Sale type` (`All / Retail / Wholesale`), `Supply` (`All / Intra-state / Inter-state`), `Payment status` (`All / Paid / Due`), `Customer` picker, `Staff` picker. Reset to offset `0` on any filter change.
+     - **KPI Summary strip** (reads `summary` across all matching rows, never just the current page): `Invoices` (with retail/wholesale split), `Taxable`, `Total GST` (CGST/SGST/IGST subtitle), `Grand Total`, `Paid + Credit Notes`, `Document Due`, and — **whenever `summary.unappliedCreditTotal !== null` (customer filtered)** — an additional KPI card **`Unapplied credit (all dates)`** right next to `Document Due` (matching Section 7 guidance!).
+     - **Table columns (`tabular-nums`):** `Date`, `Invoice` (links to `/sales/:id`), `Customer` (+ GSTIN muted subtitle), `Staff`, `Type` (`retail`/`wholesale` + `intra`/`inter`), `Bill Disc.`, `Taxable`, `GST` (`CGST/SGST` or `IGST`), `Grand Total`, `Paid`, `Cr. Notes`, `Due`.
+   - **Purchases Report tab:**
+     - **Filters:** `From date` & `To date` (with same quick presets), `Supply` (`All / Intra / Inter`), `Payment status` (`All / Paid / Due`), `Supplier` picker.
+     - **KPI Summary strip:** `Bills`, `Taxable`, `Total ITC (GST)`, `Grand Total`, `Paid + Debit Notes`, `Document Due`, and — **whenever `summary.unappliedCreditTotal !== null` (supplier filtered)** — **`Unapplied credit (all dates)`** right next to `Document Due`.
+     - **Table columns (`tabular-nums`):** `Date`, `Bill` (links to `/purchases/:id`), `Supplier` (+ GSTIN subtitle), `Supply`, `Bill Disc.`, `Taxable`, `GST`, `Grand Total`, `Paid`, `Dr. Notes`, `Due`.
+   - **Stock Valuation Report tab:**
+     - **Filters:** `Expired as of` date input (explicitly labelled **"Expired as of"** per Section 7 — since quantities are current stock and `asOfDate` only classifies expired vs sellable!), `Stock status` (`In stock` default / `Zero stock` / `All`), `GST %` (`All` / slabs), `Status` (`Active` default / `Inactive` / `All`), `Search` (debounced name / SKU / HSN).
+     - **KPI Summary strip:** `Products` (in-stock / zero-stock counts), `Total Qty`, `Stock Value (Cost)`, `Sellable Value (Cost)`, `Expired Value (Cost)` (highlight in muted red if `> 0`).
+     - **Table columns (`tabular-nums`):** `Product / SKU` (links to `/products/:id`), `HSN`, `GST %`, `Lots`, `On Hand`, `Sellable`, `Expired`, `Avg Cost`, `Value (Cost)`, `Next MRP` (`formatRate`).
+   - **Expiry Report tab:**
+     - **Filters:** `As of date`, `Status` (`At risk (default)` / `Expired` / `Expiring soon` / `Valid` / `All`), `Within days` (presets `7 / 30 / 60 / 90` + custom integer `1..365`), `Search` (debounced product / SKU / batch).
+     - **KPI Summary strip:** `Lots`, `Expired Lots` (with `Expired Value at Cost` in red if `> 0`), `Expiring Soon Lots` (with `Expiring Soon Value at Cost` in amber if `> 0`), `Total Value at Cost`.
+     - **Table columns (`tabular-nums`):** `Product / SKU`, `Batch`, `Expiry Date`, `Days` (badge: red `"Expired Xd ago"` when `< 0`, amber `"Today"` when `0` or `"Xd"` when `expiring_soon`, green/neutral when `valid`), `Qty`, `Unit Cost`, `MRP` (`formatRate`), `Value (Cost)`, `Source` (links to `/purchases/:id` or `/opening-stocks/:id`).
+   - Pagination (`limit` `25/50/100`) on all 4 tabs using the existing `<Pagination>` component.
+
+**Verification before marking Phase 11 ready for review:**
+- `npx tsc --noEmit` and `npm run build` pass with 0 errors.
+- Live browser check on Demo Medical Store covering:
+  1. All 4 tabs (`/reports?tab=sales`, `purchases`, `stock`, `expiry`) load cleanly, display KPI summaries + rows, and handle filter changes + pagination cleanly.
+  2. Filtering Purchases or Sales by a party shows the `Unapplied credit (all dates)` KPI card cleanly; clearing the party hides it.
+  3. Clicking **Export Excel** and **Export PDF** downloads valid `.xlsx` and `.pdf` files using the `Content-Disposition` filename (and invalid date range `fromDate > toDate` surfaces the 400 error in `<ErrorBanner>`).
+  4. Zero horizontal overflow at `1440px`, `1280px`, and `768px`.
+
+#### Phase 11 — v1.2 Client Updates (Iteration 1)
+- **Status:** Ready for Review
+- **Files touched:** `src/api/http.ts`, `src/api/types.ts`, `src/api/reports.ts`, `src/components/layout/nav.ts`, `src/App.tsx`, `src/components/ui/ui.tsx`, `src/features/reports/ReportsPage.tsx`
+- **What changed:** Reports is in the sidebar and the command palette, at `/reports?tab=sales|purchases|stock|expiry`. Each tab has its own filters, KPI strip from `summary`, and a 25/50/100 page size. A customer or supplier filter shows **Unapplied credit (all dates)** and Clear hides it. Export Excel and Export PDF download the file named in `Content-Disposition`, and a date range with `fromDate` after `toDate` shows the server 400 in the error banner. A tab stays mounted after it is opened, so switching away does not wipe its filters.
+- **Verification:** `npx tsc --noEmit` and `npm run build` passed (`dist/assets/index-D_HhTIg1.js`). On Demo Medical Store, Sales this month showed 16 invoices (taxable ₹5,690.34, document due ₹4,365.00) and This FY kept 1 Apr 2026 after a trip to Purchases. Filtering Sales by Ravi Traders showed Unapplied credit ₹0.00 beside document due ₹760.00; Clear hid the card. Purchases this month showed 4 bills; filtering Pune Pharma Agency showed Unapplied credit ₹0.00 on an empty result, and Clear hid it. Stock valuation, labelled Expired as of, showed 4 in-stock products and ₹24.00 expired value; GST 12% narrowed it to Cough Syrup and Paracetamol, and the page size changed to 50. Expiry at risk showed Paracetamol lot PCM-OLD as “Expired 40d ago”, value ₹24.00, linked to OS/2026-27/0001. Export Excel saved `sales-2026-12-01-to-2026-12-10.xlsx` (PK header, 8,737 bytes) and Export PDF saved `sales-2026-12-01-to-2026-12-10.pdf` (`%PDF-1.3`, 20,955 bytes). From date 20 Dec 2026 against to date 10 Dec 2026 showed `fromDate cannot be after toDate`. Horizontal overflow was 0 at 1440, 1280, and 768. Nothing was posted.
+- **Blockers:** None. Every report on this shop has fewer than 25 rows, so Next stays disabled and the footer reads one page (sales FY 19, purchases 4, stock 4, expiry 1). The 10,000-row export warning was not provoked.
+- **Supervisor review:** **Changes Requested (Iteration 1).** Build/typecheck pass (`npx tsc --noEmit && npm run build`) and the API client (`http.ts` `apiDownload`, `reports.ts`, `types.ts`), nav/routing, pagination, KPI cards (`Unapplied credit (all dates)`), and table columns all match the v1.2 spec accurately. Please fix 4 small UI/state issues in `src/features/reports/ReportsPage.tsx` before approval:
+  1. **Missing vertical spacing inside tab wrappers (`ReportsPage.tsx:70-73`):** Each `<div hidden={tab !== "..."}>` wraps a fragment (`<ErrorBanner>`, filter `<Card>`, KPI grid, table `<Card>`) without `className="space-y-4"`, so `PageBody`'s `space-y-4` no longer applies between those sections and they touch with 0px gap. Add `className="space-y-4"` to each tab wrapper `<div>`.
+  2. **Stale party/staff filters across shop switch:** If a user filters Sales/Purchases by customer/supplier/staff and switches shops via the sidebar switcher, the old shop's `customerId`/`supplierId`/`staffId` remains in state. Key the mounted tab panels (or inner workspace) on `companyId` (or reset state on `companyId` change) so switching shops cleanly resets filters/offsets.
+  3. **Stale `exportError` after filter change (`useReportExport`, `ReportsPage.tsx:79-102`):** Once an export fails (e.g. `fromDate > toDate`), `exportError` stays displayed even after the user fixes the filters and the query succeeds. Clear `exportError` when `paramsKey` changes (`useEffect(() => setExportError(null), [paramsKey])`).
+  4. **Unnecessary `/reports/sales` fetch on direct non-sales URL (`ReportsPage.tsx:40`):** `useState<TabId[]>(["sales"])` always mounts `SalesReport` first even when opening `/reports?tab=stock` or `/reports?tab=expiry`. Initialize with `useState<TabId[]>(() => [tab])`.
+
+#### Phase 11 — v1.2 Client Updates (Iteration 2)
+- **Status:** Ready for Review
+- **Files touched:** `src/features/reports/ReportsPage.tsx`
+- **What changed:** Each tab wrapper has `space-y-4`, so the filter card, KPI strip, and table are 16px apart. The report panels remount when `companyId` changes, which clears a customer, supplier, or staff filter from the previous shop. A failed export message clears when the filters change. Opening `/reports?tab=stock` mounts Stock first and does not request Sales.
+- **Verification:** `npx tsc --noEmit` and `npm run build` passed (`dist/assets/index-B8DzIkWR.js`). On Demo Medical Store, a direct load of `/reports?tab=stock` requested only `/reports/stock` and showed 16px between the filter card, the KPI strip, and the table. Export Excel with from date 20 Dec 2026 and to date 10 Dec 2026 showed `fromDate cannot be after toDate`; This month cleared that message and brought the invoices back. Sales filtered by Ravi Traders and Phase2 Clerk, then switched to Sharma Medical Store, requested `/reports/sales` with no `customerId` or `staffId`, and the customer and staff controls were empty. The switcher was returned to Demo Medical Store. Nothing was posted.
+- **Blockers:** None.
+- **Supervisor review:** **Approved (Iteration 2) — Phase 11 (v1.2 Reports & Exports) Complete.** Verified `npx tsc --noEmit` and `npm run build` pass (0 errors) and confirmed all 4 Iteration 1 items are cleanly fixed in `src/features/reports/ReportsPage.tsx` (`space-y-4` on tab wrappers, `key={companyId}` remount on shop switch, clearing `exportError` on `paramsKey` change, and lazy `visited` initialization from `tab`). All v1.2 backend + client deliverables are signed off.
+
+
+
 
 

@@ -6,6 +6,7 @@ import { getCreditNotePrint, getDebitNotePrint, getPaymentPrint, getPurchasePrin
 import type { PrintDocument, PrintVoucher } from "../../api/types";
 import { Button } from "../../components/ui/ui";
 import { formatDateShort, formatINR, formatQty } from "../../lib/format";
+import { formatPaymentSummary } from "../../lib/payment-details";
 import { useShop } from "../../lib/shop-context";
 
 const loaders = {
@@ -136,7 +137,7 @@ function VoucherPrint({ doc }: { doc: PrintVoucher }) {
         <div className="text-right">
           <div className="font-mono-code">{doc.docNo}</div>
           <div>{formatDateShort(doc.docDate)}</div>
-          <div className="capitalize">{doc.mode}</div>
+          <div>{formatPaymentSummary(doc)}</div>
         </div>
       </div>
       <p className="mt-6 text-[16px] font-semibold tabular-nums">{formatINR(doc.amount)}</p>
