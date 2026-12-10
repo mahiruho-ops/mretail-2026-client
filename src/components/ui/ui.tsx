@@ -258,11 +258,13 @@ export function Pagination({
   limit,
   offset,
   onChange,
+  sizes = [10, 25, 50],
 }: {
   total: number;
   limit: number;
   offset: number;
   onChange: (next: { limit: number; offset: number }) => void;
+  sizes?: number[];
 }) {
   const page = Math.floor(offset / limit) + 1;
   const pages = Math.max(1, Math.ceil(total / limit));
@@ -282,7 +284,7 @@ export function Pagination({
             value={limit}
             onChange={(event) => onChange({ limit: Number(event.target.value), offset: 0 })}
           >
-            {[10, 25, 50].map((size) => (
+            {sizes.map((size) => (
               <option key={size} value={size}>
                 {size}
               </option>

@@ -8,6 +8,7 @@ import { OpeningStockEditPage, OpeningStocksListPage } from "./features/opening-
 import { CustomerDetailPage, CustomersPage, SupplierDetailPage, SuppliersPage } from "./features/parties/PartiesPages";
 import { PrintPage } from "./features/print/PrintPage";
 import { ProductEditPage, ProductsListPage } from "./features/products/ProductsPages";
+import { ReportsPage } from "./features/reports/ReportsPage";
 import { DebitNoteEditPage, DebitNotesPage, PaymentsPage, PurchaseBillEditPage, PurchaseBillsListPage } from "./features/purchases/PurchasePages";
 import { CreditNoteEditPage, CreditNotesPage, ReceiptsPage, SaleInvoiceDetailPage, SaleInvoicesListPage } from "./features/sales/SalesPages";
 import { SalesPosPage } from "./features/sales/PosPage";
@@ -57,6 +58,7 @@ export function App() {
               <Route path="credit-notes/new" element={<CreditNoteEditPage />} />
               <Route path="credit-notes/:id" element={<CreditNoteEditPage />} />
               <Route path="settings" element={<CompanySettingsPage />} />
+              <Route path="reports" element={<ReportsPage />} />
             </Route>
             <Route element={<PosShell />}>
               <Route path="pos" element={<SalesPosPage />} />
