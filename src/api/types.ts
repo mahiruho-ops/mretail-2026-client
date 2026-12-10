@@ -23,7 +23,7 @@ export type PaymentDetailInput = {
 };
 export type SupplyType = "intra" | "inter";
 
-export type Me = { id: string; email: string; fullName: string };
+export type Me = { id: string; email: string; fullName: string; appVersion?: string };
 
 export type Company = {
   id: string;
