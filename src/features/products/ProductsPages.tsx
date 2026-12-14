@@ -14,6 +14,7 @@ import { formatDateShort, formatINR, formatQty, formatRate, moneyNumber } from "
 import { useShop } from "../../lib/shop-context";
 import { pushToast } from "../../lib/toast-bus";
 import { useDebounced } from "../../lib/use-debounced";
+import { useUrlFilters } from "../../lib/use-url-filters";
 import { DocNo, Mono, SearchBox, StatusBadge } from "../widgets";
 
 type QuickTab = "all" | "physical" | "service" | "expiring";
@@ -25,18 +26,23 @@ const quickTabs: Array<{ id: QuickTab; label: string }> = [
   { id: "expiring", label: "Expiring" },
 ];
 
+const PRODUCT_DEFAULTS = { tab: "all", active: "true", tracking: "all", limit: 25, offset: 0 };
+
 export function ProductsListPage() {
   const { companyId } = useShop();
-  const [search, setSearch] = useState("");
+  const filters = useUrlFilters();
+  const search = filters.get("search");
   const debounced = useDebounced(search);
-  const [tab, setTab] = useState<QuickTab>("all");
-  const [type, setType] = useState("");
-  const [gst, setGst] = useState("");
-  const [active, setActive] = useState("true");
-  const [tracking, setTracking] = useState("all");
-  const [limit, setLimit] = useState(25);
-  const [offset, setOffset] = useState(0);
+  const rawTab = filters.get("tab", "all");
+  const tab: QuickTab = quickTabs.some((item) => item.id === rawTab) ? (rawTab as QuickTab) : "all";
+  const type = filters.get("type");
+  const gst = filters.get("gst");
+  const active = filters.get("active", "true");
+  const tracking = filters.get("tracking", "all");
+  const limit = filters.getNumber("limit", 25);
+  const offset = filters.getNumber("offset", 0);
   const [lotsFor, setLotsFor] = useState<Product | null>(null);
+  const resetFilters = () => filters.patch({ search: "", type: "", gst: "", active: "true", tracking: "all", tab: "all", offset: 0 }, PRODUCT_DEFAULTS);
   const filtersOn = Boolean(debounced || type || gst || active !== "true" || tracking !== "all" || tab !== "all");
   const trackBatch = tracking === "both" || tracking === "batch" ? "true" : tracking === "none" || tracking === "expiry" ? "false" : undefined;
   const trackExpiry = tracking === "both" || tracking === "expiry" ? "true" : tracking === "none" || tracking === "batch" ? "false" : undefined;
@@ -145,9 +151,14 @@ export function ProductsListPage() {
                 type="button"
                 className={`rounded-lg px-3 py-1.5 text-[12.5px] font-medium ${tab === item.id ? "bg-[#161816] text-white" : "border border-[#E2E1DB] bg-white text-[#535753] hover:text-[#161816]"}`}
                 onClick={() => {
-                  setTab(item.id);
-                  setOffset(0);
-                  setType(item.id === "physical" || item.id === "expiring" ? "physical" : item.id === "service" ? "service" : "");
+                  filters.patch(
+                    {
+                      tab: item.id,
+                      type: item.id === "physical" || item.id === "expiring" ? "physical" : item.id === "service" ? "service" : "",
+                      offset: 0,
+                    },
+                    PRODUCT_DEFAULTS,
+                  );
                 }}
               >
                 {item.label}
@@ -155,39 +166,39 @@ export function ProductsListPage() {
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-2.5 border-b border-[#ECEBE5] bg-[#FAF9F6]/70 p-3.5">
-            <SearchBox value={search} onChange={(value) => { setSearch(value); setOffset(0); }} placeholder="Search name, SKU, or HSN / SAC" />
-            <Select className="w-auto" value={type} onChange={(event) => { setType(event.target.value); setTab("all"); setOffset(0); }}>
+            <SearchBox value={search} onChange={(value) => filters.patch({ search: value, offset: 0 }, PRODUCT_DEFAULTS)} placeholder="Search name, SKU, or HSN / SAC" />
+            <Select className="w-auto" value={type} onChange={(event) => filters.patch({ type: event.target.value, tab: "all", offset: 0 }, PRODUCT_DEFAULTS)}>
               <option value="">Type: All</option>
               <option value="physical">Physical</option>
               <option value="service">Service</option>
             </Select>
-            <Select className="w-auto" value={gst} onChange={(event) => { setGst(event.target.value); setOffset(0); }}>
+            <Select className="w-auto" value={gst} onChange={(event) => filters.patch({ gst: event.target.value, offset: 0 }, PRODUCT_DEFAULTS)}>
               <option value="">GST: All</option>
               {GST_SLABS.map((slab) => <option key={slab} value={slab}>GST {slab}%</option>)}
             </Select>
-            <Select className="w-auto" value={tracking} onChange={(event) => { setTracking(event.target.value); setOffset(0); }}>
+            <Select className="w-auto" value={tracking} onChange={(event) => filters.patch({ tracking: event.target.value, offset: 0 }, PRODUCT_DEFAULTS)}>
               <option value="all">Tracking: Any</option>
               <option value="both">Batch + Expiry</option>
               <option value="batch">Batch only</option>
               <option value="expiry">Expiry only</option>
               <option value="none">Untracked</option>
             </Select>
-            <Select className="w-auto" value={active} onChange={(event) => { setActive(event.target.value); setOffset(0); }}>
+            <Select className="w-auto" value={active} onChange={(event) => filters.patch({ active: event.target.value, offset: 0 }, PRODUCT_DEFAULTS)}>
               <option value="true">Active</option>
               <option value="false">Inactive</option>
               <option value="all">All</option>
             </Select>
-            {filtersOn ? <button type="button" className="text-[12px] font-medium text-brand" onClick={() => { setSearch(""); setType(""); setGst(""); setActive("true"); setTracking("all"); setTab("all"); setOffset(0); }}>Reset</button> : null}
+            {filtersOn ? <button type="button" className="text-[12px] font-medium text-brand" onClick={resetFilters}>Reset</button> : null}
           </div>
           <DataTable
             columns={columns}
             rows={query.data?.items ?? []}
             rowKey={(row) => row.id}
             loading={query.isLoading}
-            empty={filtersOn ? <EmptyState title="No matching products" body="Clear a filter to see the catalog again." action={<Button onClick={() => { setSearch(""); setType(""); setGst(""); setActive("true"); setTracking("all"); setTab("all"); }}>Clear all filters</Button>} /> : <EmptyState title="No products yet" body="Add a physical good or a service." action={<Link to="/products/new" className="text-[13px] font-medium text-brand">Add product</Link>} />}
+            empty={filtersOn ? <EmptyState title="No matching products" body="Clear a filter to see the catalog again." action={<Button onClick={resetFilters}>Clear all filters</Button>} /> : <EmptyState title="No products yet" body="Add a physical good or a service." action={<Link to="/products/new" className="text-[13px] font-medium text-brand">Add product</Link>} />}
           />
           {query.data && "capped" in query.data && query.data.capped ? <p className="border-t border-[#ECEBE5] px-4 py-2 text-[12px] text-[#757973]">Expiring matches are taken from the first 100 physical products. The list API has no expiry filter.</p> : null}
-          <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} onChange={({ limit: nextLimit, offset: nextOffset }) => { setLimit(nextLimit); setOffset(nextOffset); }} />
+          <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} onChange={({ limit: nextLimit, offset: nextOffset }) => filters.patch({ limit: nextLimit, offset: nextOffset }, PRODUCT_DEFAULTS)} />
         </Card>
         {query.isError ? <ErrorBanner message={errorText(query.error)} /> : null}
       </PageBody>
@@ -260,7 +271,7 @@ export function ProductEditPage() {
   if (id && product.isLoading) {
     return (
       <>
-        <PageHeader title="Product" />
+        <PageHeader title="Product" backTo="/products" />
         <PageBody><p className="text-[13px] text-ink-secondary">Loading product</p></PageBody>
       </>
     );
@@ -268,7 +279,7 @@ export function ProductEditPage() {
   if (id && product.isError) {
     return (
       <>
-        <PageHeader title="Product" />
+        <PageHeader title="Product" backTo="/products" />
         <PageBody><ErrorBanner message={errorText(product.error)} /></PageBody>
       </>
     );
@@ -342,7 +353,7 @@ function ProductEditor({ product }: { product: Product | null }) {
       pushToast("success", isNew ? "Product created" : "Product saved");
       await queryClient.invalidateQueries({ queryKey: ["products", companyId] });
       await queryClient.invalidateQueries({ queryKey: ["product", companyId, saved.id] });
-      if (isNew) navigate(`/products/${saved.id}`);
+      if (isNew) navigate(`/products/${saved.id}`, { replace: true });
     },
     onError: (err) => setError(errorText(err)),
   });
@@ -368,6 +379,7 @@ function ProductEditor({ product }: { product: Product | null }) {
     <>
       <PageHeader
         title={isNew ? "New product" : draft.name || "Product"}
+        backTo="/products"
         meta={dirty && !isNew ? <Badge tone="draft">Unsaved</Badge> : product ? <Mono>{product.sku}</Mono> : null}
         actions={<Button variant="primary" disabled={save.isPending} onClick={() => save.mutate()}>{isNew ? "Create product" : "Save product"}</Button>}
       />
