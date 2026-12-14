@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Menu, Plus, Search } from "lucide-react";
+import { ArrowLeft, Menu, Plus, Search } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { getMe } from "../../api/auth";
@@ -10,6 +10,7 @@ import { Button, ErrorBanner, Modal } from "../ui/ui";
 import { financialYear, todayISO } from "../../lib/format";
 import { useShop } from "../../lib/shop-context";
 import { pushToast } from "../../lib/toast-bus";
+import { canGoBack } from "../../lib/use-url-filters";
 import { COMMANDS, NAV } from "./nav";
 
 type ShellApi = { openNav: () => void; openPalette: () => void };
@@ -110,7 +111,7 @@ function Sidebar({
     <aside className={`w-[244px] shrink-0 flex-col border-r border-border bg-sidebar ${className}`}>
       <div className="flex h-[60px] items-center justify-between px-4">
         <div className="flex items-center gap-2">
-          <span className="text-[15px] font-semibold tracking-[-0.03em]">mretail</span>
+          <span className="text-[15px] font-semibold tracking-[-0.03em]">mRetail</span>
           <span className="rounded-full bg-[#ECEBE5] px-2 py-0.5 font-mono-code text-[11px] text-[#575B56]">FY {fy}</span>
         </div>
         <button type="button" onClick={onPalette} className="rounded-md border border-[#E2E1DB] bg-white px-1.5 py-0.5 font-mono-code text-[10.5px] text-[#8A8E88]">
@@ -293,8 +294,9 @@ function NewShopModal({ open, onClose, onCreated }: { open: boolean; onClose: ()
   );
 }
 
-export function PageHeader({ title, meta, actions }: { title: ReactNode; meta?: ReactNode; actions?: ReactNode }) {
+export function PageHeader({ title, meta, actions, backTo }: { title: ReactNode; meta?: ReactNode; actions?: ReactNode; backTo?: string }) {
   const { openNav } = useShell();
+  const navigate = useNavigate();
   return (
     <header className="no-print sticky top-0 z-20 border-b border-border bg-[#F7F7F4]/90 backdrop-blur-sm">
       <div className="mx-auto flex h-[60px] max-w-[1320px] items-center justify-between gap-4 px-4 sm:px-7">
@@ -302,6 +304,17 @@ export function PageHeader({ title, meta, actions }: { title: ReactNode; meta?: 
           <button type="button" className="rounded-lg p-1.5 text-ink-secondary hover:bg-white lg:hidden" onClick={openNav} aria-label="Open menu">
             <Menu className="h-4 w-4" strokeWidth={1.75} />
           </button>
+          {backTo ? (
+            <button
+              type="button"
+              onClick={() => (canGoBack() ? navigate(-1) : navigate(backTo))}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#E2E1DB] bg-white px-2 py-1 text-[12px] font-medium text-ink-secondary hover:bg-[#FAF9F6] hover:text-ink"
+              aria-label="Go back"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span className="hidden sm:inline">Back</span>
+            </button>
+          ) : null}
           <h1 className="truncate text-[16px] font-semibold tracking-[-0.02em]">{title}</h1>
           {meta}
         </div>

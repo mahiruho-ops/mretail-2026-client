@@ -27,23 +27,26 @@ import { formatDateShort, formatINR, formatQty, moneyNumber, qtyNumber, todayISO
 import { useShop } from "../../lib/shop-context";
 import { pushToast } from "../../lib/toast-bus";
 import { useDebounced } from "../../lib/use-debounced";
+import { useUrlFilters } from "../../lib/use-url-filters";
 import { PaymentSummaryText } from "../payment-fields";
 import { RecordReceiptModal } from "../settlement";
 import { DocNo, DueText, Money, SearchBox, StatusBadge, SupplyText } from "../widgets";
 
+const PAGE_DEFAULTS = { limit: 25, offset: 0 };
+
 export function SaleInvoicesListPage() {
   const { companyId } = useShop();
-  const [params, setParams] = useSearchParams();
-  const [search, setSearch] = useState("");
+  const filters = useUrlFilters();
+  const search = filters.get("search");
   const debounced = useDebounced(search);
-  const [status, setStatus] = useState(params.get("status") ?? "");
-  const [saleType, setSaleType] = useState("");
-  const [customerId, setCustomerId] = useState("");
-  const staffId = params.get("staffId") ?? "";
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
-  const [limit, setLimit] = useState(25);
-  const [offset, setOffset] = useState(0);
+  const status = filters.get("status");
+  const saleType = filters.get("saleType");
+  const customerId = filters.get("customerId");
+  const staffId = filters.get("staffId");
+  const fromDate = filters.get("fromDate");
+  const toDate = filters.get("toDate");
+  const limit = filters.getNumber("limit", 25);
+  const offset = filters.getNumber("offset", 0);
   const customers = useQuery({ queryKey: ["customer", companyId, "filter"], queryFn: () => listCustomers(companyId, { limit: 50, offset: 0 }) });
   const staff = useQuery({ queryKey: ["staff", companyId, "filter"], queryFn: () => listStaff(companyId, { limit: 50, offset: 0 }) });
   const query = useQuery({
@@ -56,13 +59,13 @@ export function SaleInvoicesListPage() {
       <PageBody>
         <Card className="overflow-hidden">
           <div className="flex flex-wrap gap-2 border-b border-[#ECEBE5] bg-[#FAF9F6]/70 p-3.5">
-            <SearchBox value={search} onChange={(value) => { setSearch(value); setOffset(0); }} placeholder="Search invoice no or customer" />
-            <Select className="w-auto" value={status} onChange={(event) => { setStatus(event.target.value); setOffset(0); }}><option value="">Status</option><option value="draft">Draft</option><option value="posted">Posted</option></Select>
-            <Select className="w-auto" value={saleType} onChange={(event) => { setSaleType(event.target.value); setOffset(0); }}><option value="">Type</option><option value="retail">Retail</option><option value="wholesale">Wholesale</option></Select>
-            <Select className="w-auto" value={customerId} onChange={(event) => { setCustomerId(event.target.value); setOffset(0); }}><option value="">Customer</option>{(customers.data?.items ?? []).map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</Select>
-            <Select className="w-auto" value={staffId} onChange={(event) => { params.set("staffId", event.target.value); if (!event.target.value) params.delete("staffId"); setParams(params); setOffset(0); }}><option value="">Staff</option>{(staff.data?.items ?? []).map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</Select>
-            <Input className="w-auto" type="date" value={fromDate} onChange={(event) => { setFromDate(event.target.value); setOffset(0); }} />
-            <Input className="w-auto" type="date" value={toDate} onChange={(event) => { setToDate(event.target.value); setOffset(0); }} />
+            <SearchBox value={search} onChange={(value) => filters.patch({ search: value, offset: 0 }, PAGE_DEFAULTS)} placeholder="Search invoice no or customer" />
+            <Select className="w-auto" value={status} onChange={(event) => filters.patch({ status: event.target.value, offset: 0 }, PAGE_DEFAULTS)}><option value="">Status</option><option value="draft">Draft</option><option value="posted">Posted</option></Select>
+            <Select className="w-auto" value={saleType} onChange={(event) => filters.patch({ saleType: event.target.value, offset: 0 }, PAGE_DEFAULTS)}><option value="">Type</option><option value="retail">Retail</option><option value="wholesale">Wholesale</option></Select>
+            <Select className="w-auto" value={customerId} onChange={(event) => filters.patch({ customerId: event.target.value, offset: 0 }, PAGE_DEFAULTS)}><option value="">Customer</option>{(customers.data?.items ?? []).map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</Select>
+            <Select className="w-auto" value={staffId} onChange={(event) => filters.patch({ staffId: event.target.value, offset: 0 }, PAGE_DEFAULTS)}><option value="">Staff</option>{(staff.data?.items ?? []).map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</Select>
+            <Input className="w-auto" type="date" value={fromDate} onChange={(event) => filters.patch({ fromDate: event.target.value, offset: 0 }, PAGE_DEFAULTS)} />
+            <Input className="w-auto" type="date" value={toDate} onChange={(event) => filters.patch({ toDate: event.target.value, offset: 0 }, PAGE_DEFAULTS)} />
           </div>
           <DataTable
             columns={[
@@ -82,7 +85,7 @@ export function SaleInvoicesListPage() {
             loading={query.isLoading}
             empty={<div>No sale invoices</div>}
           />
-          <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} onChange={({ limit: nextLimit, offset: nextOffset }) => { setLimit(nextLimit); setOffset(nextOffset); }} />
+          <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} onChange={({ limit: nextLimit, offset: nextOffset }) => filters.patch({ limit: nextLimit, offset: nextOffset }, PAGE_DEFAULTS)} />
         </Card>
       </PageBody>
     </>
@@ -115,6 +118,7 @@ export function SaleInvoiceDetailPage() {
     <>
       <PageHeader
         title={invoice.data?.docNo ?? "Invoice"}
+        backTo="/sales"
         meta={invoice.data ? <StatusBadge status={invoice.data.status} /> : null}
         actions={
           <>
@@ -178,9 +182,10 @@ export function SaleInvoiceDetailPage() {
 export function ReceiptsPage() {
   const { companyId } = useShop();
   const queryClient = useQueryClient();
-  const [status, setStatus] = useState("");
-  const [limit, setLimit] = useState(25);
-  const [offset, setOffset] = useState(0);
+  const filters = useUrlFilters();
+  const status = filters.get("status");
+  const limit = filters.getNumber("limit", 25);
+  const offset = filters.getNumber("offset", 0);
   const [open, setOpen] = useState(false);
   const [invoiceId, setInvoiceId] = useState("");
   const query = useQuery({ queryKey: ["receipts", companyId, status, limit, offset], queryFn: () => listReceipts(companyId, { status: status || undefined, limit, offset }) });
@@ -192,7 +197,7 @@ export function ReceiptsPage() {
       <PageHeader title="Receipts" actions={<Button variant="primary" onClick={() => setOpen(true)}>Record receipt</Button>} />
       <PageBody>
         <Card className="overflow-hidden">
-          <div className="border-b bg-[#FAF9F6]/70 p-3.5"><Select className="w-auto" value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All</option><option value="draft">Draft</option><option value="posted">Posted</option></Select></div>
+          <div className="border-b bg-[#FAF9F6]/70 p-3.5"><Select className="w-auto" value={status} onChange={(event) => filters.patch({ status: event.target.value, offset: 0 }, PAGE_DEFAULTS)}><option value="">All</option><option value="draft">Draft</option><option value="posted">Posted</option></Select></div>
           <DataTable
             columns={[
               { key: "doc", header: "Receipt", render: (row) => <span className="font-mono-code text-[12px]">{row.docNo ?? "Draft"}</span> },
@@ -209,7 +214,7 @@ export function ReceiptsPage() {
             loading={query.isLoading}
             empty={<div>No receipts</div>}
           />
-          <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} onChange={({ limit: nextLimit, offset: nextOffset }) => { setLimit(nextLimit); setOffset(nextOffset); }} />
+          <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} onChange={({ limit: nextLimit, offset: nextOffset }) => filters.patch({ limit: nextLimit, offset: nextOffset }, PAGE_DEFAULTS)} />
         </Card>
       </PageBody>
       <RecordReceiptModal
@@ -243,16 +248,17 @@ type NoteLine = { saleLineId: string; name: string; maxQty: number; lineValue: n
 
 export function CreditNotesPage() {
   const { companyId } = useShop();
-  const [status, setStatus] = useState("");
-  const [limit, setLimit] = useState(25);
-  const [offset, setOffset] = useState(0);
+  const filters = useUrlFilters();
+  const status = filters.get("status");
+  const limit = filters.getNumber("limit", 25);
+  const offset = filters.getNumber("offset", 0);
   const query = useQuery({ queryKey: ["credit-notes", companyId, status, limit, offset], queryFn: () => listCreditNotes(companyId, { status: status || undefined, limit, offset }) });
   return (
     <>
       <PageHeader title="Credit Notes" actions={<Link to="/credit-notes/new" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New credit note</Link>} />
       <PageBody>
         <Card className="overflow-hidden">
-          <div className="border-b bg-[#FAF9F6]/70 p-3.5"><Select className="w-auto" value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All</option><option value="draft">Draft</option><option value="posted">Posted</option></Select></div>
+          <div className="border-b bg-[#FAF9F6]/70 p-3.5"><Select className="w-auto" value={status} onChange={(event) => filters.patch({ status: event.target.value, offset: 0 }, PAGE_DEFAULTS)}><option value="">All</option><option value="draft">Draft</option><option value="posted">Posted</option></Select></div>
           <DataTable
             columns={[
               { key: "doc", header: "Note", render: (row) => <DocNo docNo={row.docNo} href={`/credit-notes/${row.id}`} /> },
@@ -268,7 +274,7 @@ export function CreditNotesPage() {
             loading={query.isLoading}
             empty={<div>No credit notes</div>}
           />
-          <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} onChange={({ limit: nextLimit, offset: nextOffset }) => { setLimit(nextLimit); setOffset(nextOffset); }} />
+          <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} onChange={({ limit: nextLimit, offset: nextOffset }) => filters.patch({ limit: nextLimit, offset: nextOffset }, PAGE_DEFAULTS)} />
         </Card>
       </PageBody>
     </>
@@ -292,7 +298,7 @@ export function CreditNoteEditPage() {
   if (!invoice.data) {
     return (
       <>
-        <PageHeader title="New credit note" />
+        <PageHeader title="New credit note" backTo="/credit-notes" />
         <PageBody>
           <InvoicePicker invoices={invoices.data?.items ?? []} capped={Boolean(invoices.data && invoices.data.total > invoices.data.items.length)} value={pickedInvoiceId} onChange={setPickedInvoiceId} />
         </PageBody>
@@ -315,7 +321,7 @@ export function CreditNoteEditPage() {
 function CreditWait({ label, message }: { label?: string; message?: string }) {
   return (
     <>
-      <PageHeader title="Credit note" />
+      <PageHeader title="Credit note" backTo="/credit-notes" />
       <PageBody>{message ? <ErrorBanner message={message} /> : <p className="text-[13px] text-ink-secondary">{label}</p>}</PageBody>
     </>
   );
@@ -335,7 +341,7 @@ function InvoicePicker({ invoices, capped, value, onChange }: { invoices: { id: 
 function CreditNotePosted({ note }: { note: CreditNote }) {
   return (
     <>
-      <PageHeader title={note.docNo || "Credit note"} meta={<StatusBadge status={note.status} />} actions={<Link to={printHref("credit-notes", note.id)} className="rounded-lg border border-[#D8D7D0] bg-white px-3 py-1.5 text-[12.5px] font-medium">Print</Link>} />
+      <PageHeader title={note.docNo || "Credit note"} backTo="/credit-notes" meta={<StatusBadge status={note.status} />} actions={<Link to={printHref("credit-notes", note.id)} className="rounded-lg border border-[#D8D7D0] bg-white px-3 py-1.5 text-[12.5px] font-medium">Print</Link>} />
       <PageBody>
         <p className="text-[13px]">Against {note.saleInvoiceDocNo} · {note.customerName}</p>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -397,7 +403,7 @@ function CreditNoteForm({
     onSuccess: async (saved) => {
       pushToast("success", "Draft saved");
       await queryClient.invalidateQueries({ queryKey: ["credit-notes", companyId] });
-      if (isNew) navigate(`/credit-notes/${saved.id}`);
+      if (isNew) navigate(`/credit-notes/${saved.id}`, { replace: true });
       else await queryClient.invalidateQueries({ queryKey: ["credit-note", companyId, note.id] });
     },
     onError: (err) => setError(errorText(err)),
@@ -425,6 +431,7 @@ function CreditNoteForm({
     <>
       <PageHeader
         title={isNew ? "New credit note" : note.docNo || "Credit note"}
+        backTo="/credit-notes"
         meta={note ? <StatusBadge status={note.status} /> : null}
         actions={
           <>

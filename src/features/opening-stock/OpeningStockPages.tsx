@@ -12,14 +12,18 @@ import { GST_SLABS, validateHsn } from "../../lib/gst";
 import { formatDateShort, formatINR, formatQty, formatRate, moneyNumber, qtyNumber, todayISO } from "../../lib/format";
 import { useShop } from "../../lib/shop-context";
 import { pushToast } from "../../lib/toast-bus";
+import { useUrlFilters } from "../../lib/use-url-filters";
 import { ProductSearch } from "../pickers";
 import { DocNo, Mono, StatusBadge } from "../widgets";
 
+const OPENING_DEFAULTS = { limit: 25, offset: 0 };
+
 export function OpeningStocksListPage() {
   const { companyId } = useShop();
-  const [status, setStatus] = useState("");
-  const [limit, setLimit] = useState(25);
-  const [offset, setOffset] = useState(0);
+  const filters = useUrlFilters();
+  const status = filters.get("status");
+  const limit = filters.getNumber("limit", 25);
+  const offset = filters.getNumber("offset", 0);
   const query = useQuery({
     queryKey: ["opening", companyId, status, limit, offset],
     queryFn: () => listOpeningStocks(companyId, { status: status || undefined, limit, offset }),
@@ -30,7 +34,7 @@ export function OpeningStocksListPage() {
       <PageBody>
         <Card className="overflow-hidden">
           <div className="border-b border-[#ECEBE5] bg-[#FAF9F6]/70 p-3.5">
-            <Select className="w-auto" value={status} onChange={(event) => { setStatus(event.target.value); setOffset(0); }}>
+            <Select className="w-auto" value={status} onChange={(event) => filters.patch({ status: event.target.value, offset: 0 }, OPENING_DEFAULTS)}>
               <option value="">All</option>
               <option value="draft">Draft</option>
               <option value="posted">Posted</option>
@@ -48,7 +52,7 @@ export function OpeningStocksListPage() {
             loading={query.isLoading}
             empty={<div>No opening stock entries</div>}
           />
-          <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} onChange={({ limit: nextLimit, offset: nextOffset }) => { setLimit(nextLimit); setOffset(nextOffset); }} />
+          <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} onChange={({ limit: nextLimit, offset: nextOffset }) => filters.patch({ limit: nextLimit, offset: nextOffset }, OPENING_DEFAULTS)} />
         </Card>
       </PageBody>
     </>
@@ -91,7 +95,7 @@ export function OpeningStockEditPage() {
 function OpeningStockWait({ title, label, message }: { title: string; label?: string; message?: string }) {
   return (
     <>
-      <PageHeader title={title} />
+      <PageHeader title={title} backTo="/opening-stocks" />
       <PageBody>{message ? <ErrorBanner message={message} /> : <p className="text-[13px] text-ink-secondary">{label}</p>}</PageBody>
     </>
   );
@@ -159,7 +163,7 @@ function OpeningStockEditor({ doc, products }: { doc: OpeningStock | null; produ
     onSuccess: async (saved) => {
       pushToast("success", "Draft saved");
       await queryClient.invalidateQueries({ queryKey: ["opening", companyId] });
-      if (isNew) navigate(`/opening-stocks/${saved.id}`);
+      if (isNew) navigate(`/opening-stocks/${saved.id}`, { replace: true });
     },
     onError: (err) => setError(errorText(err)),
   });
@@ -192,6 +196,7 @@ function OpeningStockEditor({ doc, products }: { doc: OpeningStock | null; produ
     <>
       <PageHeader
         title={isNew ? "New opening stock" : doc.docNo || "Opening stock draft"}
+        backTo="/opening-stocks"
         meta={doc ? <StatusBadge status={doc.status} /> : null}
         actions={
           posted ? null : (

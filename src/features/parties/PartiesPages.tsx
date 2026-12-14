@@ -13,6 +13,7 @@ import { formatPaymentSummary } from "../../lib/payment-details";
 import { useShop } from "../../lib/shop-context";
 import { pushToast } from "../../lib/toast-bus";
 import { useDebounced } from "../../lib/use-debounced";
+import { useUrlFilters } from "../../lib/use-url-filters";
 import { RecordPaymentModal, RecordReceiptModal } from "../settlement";
 import { DocNo, Money, SearchBox, StatusBadge } from "../widgets";
 
@@ -51,14 +52,17 @@ async function balancesForIds(kind: "customer" | "supplier", companyId: string, 
   return Object.fromEntries(found);
 }
 
+const PARTY_DEFAULTS = { active: "true", limit: 25, offset: 0 };
+
 function PartyList({ kind }: { kind: "customer" | "supplier" }) {
   const { companyId } = useShop();
   const queryClient = useQueryClient();
-  const [search, setSearch] = useState("");
+  const filters = useUrlFilters();
+  const search = filters.get("search");
   const debounced = useDebounced(search);
-  const [active, setActive] = useState("true");
-  const [limit, setLimit] = useState(25);
-  const [offset, setOffset] = useState(0);
+  const active = filters.get("active", "true");
+  const limit = filters.getNumber("limit", 25);
+  const offset = filters.getNumber("offset", 0);
   const [drawer, setDrawer] = useState<"create" | Party | null>(null);
   const list = kind === "customer" ? listCustomers : listSuppliers;
   const query = useQuery({
@@ -97,8 +101,8 @@ function PartyList({ kind }: { kind: "customer" | "supplier" }) {
       <PageBody>
         <Card className="overflow-hidden">
           <div className="flex flex-wrap gap-2.5 border-b border-[#ECEBE5] bg-[#FAF9F6]/70 p-3.5">
-            <SearchBox value={search} onChange={(value) => { setSearch(value); setOffset(0); }} placeholder="Search name, phone, or GSTIN" />
-            <Select className="w-auto" value={active} onChange={(event) => { setActive(event.target.value); setOffset(0); }}>
+            <SearchBox value={search} onChange={(value) => filters.patch({ search: value, offset: 0 }, PARTY_DEFAULTS)} placeholder="Search name, phone, or GSTIN" />
+            <Select className="w-auto" value={active} onChange={(event) => filters.patch({ active: event.target.value, offset: 0 }, PARTY_DEFAULTS)}>
               <option value="true">Active</option>
               <option value="false">Inactive</option>
               <option value="all">All</option>
@@ -106,7 +110,7 @@ function PartyList({ kind }: { kind: "customer" | "supplier" }) {
           </div>
           {balances.isError ? <ErrorBanner message={errorText(balances.error)} /> : null}
           <DataTable columns={columns} rows={query.data?.items ?? []} rowKey={(row) => row.id} loading={query.isLoading} empty={<div>No {kind}s yet</div>} />
-          <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} onChange={({ limit: nextLimit, offset: nextOffset }) => { setLimit(nextLimit); setOffset(nextOffset); }} />
+          <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} onChange={({ limit: nextLimit, offset: nextOffset }) => filters.patch({ limit: nextLimit, offset: nextOffset }, PARTY_DEFAULTS)} />
         </Card>
       </PageBody>
       <PartyDrawer
@@ -215,7 +219,7 @@ export function CustomerDetailPage() {
   const ledger = useQuery({ queryKey: ["customer-ledger", companyId, id], queryFn: () => getCustomerBalance(companyId, id, { asOfDate: todayISO() }) });
   return (
     <>
-      <PageHeader title={party.data?.name ?? "Customer"} actions={<Button variant="primary" onClick={() => { const sale = ledger.data?.sales.find((row) => row.due > 0); if (sale) setReceiptFor({ id: sale.id, due: sale.due, label: sale.docNo }); }} disabled={!ledger.data?.sales.some((sale) => sale.due > 0)}>Record receipt</Button>} />
+      <PageHeader title={party.data?.name ?? "Customer"} backTo="/customers" actions={<Button variant="primary" onClick={() => { const sale = ledger.data?.sales.find((row) => row.due > 0); if (sale) setReceiptFor({ id: sale.id, due: sale.due, label: sale.docNo }); }} disabled={!ledger.data?.sales.some((sale) => sale.due > 0)}>Record receipt</Button>} />
       <PageBody>
         <LedgerSummary balance={ledger.data?.balance} credit={ledger.data?.unappliedCredit} extra={party.data?.isCash ? "Walk-in cash customer" : party.data?.gstin} />
         <Card className="overflow-hidden">
@@ -254,7 +258,7 @@ export function SupplierDetailPage() {
   const party = useQuery({ queryKey: ["supplier", companyId, id], queryFn: () => getSupplier(companyId, id) });
   return (
     <>
-      <PageHeader title={party.data?.name ?? "Supplier"} actions={<Button variant="primary" disabled={!ledger.data?.bills.some((bill) => bill.due > 0)} onClick={() => { const bill = ledger.data?.bills.find((row) => row.due > 0); if (bill) setPayFor({ id: bill.id, due: bill.due, label: bill.docNo }); }}>Record payment</Button>} />
+      <PageHeader title={party.data?.name ?? "Supplier"} backTo="/suppliers" actions={<Button variant="primary" disabled={!ledger.data?.bills.some((bill) => bill.due > 0)} onClick={() => { const bill = ledger.data?.bills.find((row) => row.due > 0); if (bill) setPayFor({ id: bill.id, due: bill.due, label: bill.docNo }); }}>Record payment</Button>} />
       <PageBody>
         {ledger.isError ? <ErrorBanner message={errorText(ledger.error)} /> : null}
         <LedgerSummary balance={ledger.data?.balance} credit={ledger.data?.unappliedCredit} extra={party.data?.gstin} />

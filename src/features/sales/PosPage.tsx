@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { getCustomerBalance } from "../../api/balances";
 import { ApiError, errorText } from "../../api/http";
 import { getCustomer, listCustomers } from "../../api/parties";
@@ -17,6 +17,7 @@ import { formatINR, formatQty, formatRate, moneyNumber, qtyNumber, roundHalfAway
 import { emptyPaymentDetails, paymentDetailsPayload, rowPaymentError, type PaymentDetailFields } from "../../lib/payment-details";
 import { useShop } from "../../lib/shop-context";
 import { pushToast } from "../../lib/toast-bus";
+import { canGoBack } from "../../lib/use-url-filters";
 import { PaymentDetailInputs } from "../payment-fields";
 import { ProductSearch } from "../pickers";
 
@@ -26,6 +27,7 @@ type EditorLine = {
   unitId: string;
   qty: string;
   rate: string;
+  rateTouched: boolean;
   discount: string;
   gstPercent: number;
   gstOverridden: boolean;
@@ -107,6 +109,7 @@ export function SalesPosPage() {
           unitId: unit?.id ?? product.unitId,
           qty: String(line.qty),
           rate: String(line.rate),
+          rateTouched: true,
           discount: String(line.discountAmount),
           gstPercent: line.gstPercent,
           gstOverridden: line.gstPercent !== product.gstPercent,
@@ -194,9 +197,24 @@ export function SalesPosPage() {
     receipts: blankReceipts(),
   }));
 
+  function factorFor(unitId: string) {
+    return (units.data ?? []).find((unit) => unit.id === unitId)?.factor ?? 1;
+  }
+
+  function applyTaxMode(nextMode: TaxMode) {
+    setTaxMode(nextMode);
+    setLines((current) =>
+      current.map((line) =>
+        line.product.type === "physical" && !line.rateTouched
+          ? { ...line, rate: defaultPhysicalRate(line.unitMrp, factorFor(line.unitId), nextMode) }
+          : line,
+      ),
+    );
+  }
+
   function changeSaleType(next: "retail" | "wholesale") {
     setSaleType(next);
-    if (!taxTouched) setTaxMode(next === "wholesale" ? company.wholesaleTaxMode : company.retailTaxMode);
+    if (!taxTouched) applyTaxMode(next === "wholesale" ? company.wholesaleTaxMode : company.retailTaxMode);
   }
 
   function addProduct(product: Product) {
@@ -204,10 +222,13 @@ export function SalesPosPage() {
       setLotFor({ product, lineKey: null });
       return;
     }
-    const serviceRate = product.type === "service" && product.servicePrice != null ? moneyNumber(product.servicePrice).toFixed(2) : "";
+    const unitMrp = product.type === "physical" ? product.nextLotMrp : null;
+    const initialRate = product.type === "service"
+      ? (product.servicePrice != null ? moneyNumber(product.servicePrice).toFixed(2) : "")
+      : defaultPhysicalRate(unitMrp, 1, taxMode);
     setLines((current) => [
       ...current,
-      { key: crypto.randomUUID(), product, unitId: product.unitId, qty: "1", rate: serviceRate, discount: "0", gstPercent: product.gstPercent, gstOverridden: false, lotId: null, batchNo: null, expiryDate: null, unitCost: null, unitMrp: product.type === "physical" ? product.nextLotMrp : null },
+      { key: crypto.randomUUID(), product, unitId: product.unitId, qty: "1", rate: initialRate, rateTouched: false, discount: "0", gstPercent: product.gstPercent, gstOverridden: false, lotId: null, batchNo: null, expiryDate: null, unitCost: null, unitMrp },
     ]);
   }
 
@@ -222,11 +243,14 @@ export function SalesPosPage() {
       unitCost: lot.unitCost,
       unitMrp: lot.mrp,
     };
+    const nextRate = defaultPhysicalRate(lot.mrp, 1, taxMode);
     setLines((current) => {
       if (lineKey && current.some((line) => line.key === lineKey)) {
-        return current.map((line) => line.key === lineKey ? { ...line, ...next } : line);
+        return current.map((line) =>
+          line.key === lineKey ? { ...line, ...next, rate: line.rateTouched ? line.rate : nextRate } : line,
+        );
       }
-      return [...current, { key: crypto.randomUUID(), product, qty: "1", rate: "", discount: "0", ...next }];
+      return [...current, { key: crypto.randomUUID(), product, qty: "1", rate: nextRate, rateTouched: false, discount: "0", ...next }];
     });
     setLotFor(null);
   }
@@ -276,7 +300,7 @@ export function SalesPosPage() {
       pushToast("success", saved.lines.length > lines.length ? "Draft saved. Lots were allocated — review the lines." : "Draft saved");
       setLoaded("");
       await queryClient.invalidateQueries({ queryKey: ["sale", companyId, saved.id] });
-      if (!id) navigate(`/sales/${saved.id}/edit`);
+      if (!id) navigate(`/sales/${saved.id}/edit`, { replace: true });
     },
     onError: (err) => setError(errorText(err)),
   });
@@ -298,7 +322,7 @@ export function SalesPosPage() {
           if (saved.lines.length !== lines.length) {
             setLoaded("");
             await queryClient.invalidateQueries({ queryKey: ["sale", companyId, saved.id] });
-            if (!id) navigate(`/sales/${saved.id}/edit`);
+            if (!id) navigate(`/sales/${saved.id}/edit`, { replace: true });
             return { split: true as const, doc: saved };
           }
           targetId = saved.id;
@@ -308,7 +332,7 @@ export function SalesPosPage() {
         if (!id && createdId) {
           setLoaded("");
           await queryClient.invalidateQueries({ queryKey: ["sale", companyId, createdId] });
-          navigate(`/sales/${createdId}/edit`);
+          navigate(`/sales/${createdId}/edit`, { replace: true });
         }
         throw err;
       }
@@ -360,7 +384,7 @@ export function SalesPosPage() {
     <div className="flex h-screen flex-col">
       <header className="flex h-[52px] items-center justify-between gap-3 border-b border-border bg-white px-4">
         <div className="flex min-w-0 items-center gap-3">
-          <Link to="/sales" className="text-[13px] text-ink-secondary">← Exit POS</Link>
+          <button type="button" className="text-[13px] text-ink-secondary hover:text-ink" onClick={() => (canGoBack() ? navigate(-1) : navigate("/sales"))}>← Exit POS</button>
           <div className="truncate text-[13px] font-medium">{company.legalName}</div>
           <span className="hidden font-mono-code text-[11px] text-ink-muted sm:inline">{company.gstin} · {company.stateCode}</span>
         </div>
@@ -381,7 +405,7 @@ export function SalesPosPage() {
             </div>
             <div className="seg-track flex rounded-lg text-[12px] font-medium">
               {(["inclusive", "exclusive"] as const).map((value) => (
-                <button key={value} type="button" disabled={readOnly} className={`seg-btn rounded-md px-2.5 py-1 ${taxMode === value ? "active" : ""}`} onClick={() => { setTaxTouched(true); setTaxMode(value); }}>GST {value}</button>
+                <button key={value} type="button" disabled={readOnly} className={`seg-btn rounded-md px-2.5 py-1 ${taxMode === value ? "active" : ""}`} onClick={() => { setTaxTouched(true); applyTaxMode(value); }}>GST {value}</button>
               ))}
             </div>
             <Select className="w-auto" disabled={readOnly} value={customer?.id ?? ""} onChange={(event) => {
@@ -450,9 +474,25 @@ export function SalesPosPage() {
                           {overMrp ? <div className="text-[#B42318]">Line total is above MRP {formatINR(mrpCap ?? 0)}</div> : null}
                         </div>
                       </td>
-                      <td className="px-2 py-2"><Select disabled={readOnly} value={line.unitId} onChange={(event) => setLines((rows) => rows.map((row) => row.key === line.key ? { ...row, unitId: event.target.value } : row))}>{family.map((unit) => <option key={unit.id} value={unit.id}>{unit.code}</option>)}</Select></td>
+                      <td className="px-2 py-2">
+                        <Select
+                          disabled={readOnly}
+                          value={line.unitId}
+                          onChange={(event) => {
+                            const nextUnitId = event.target.value;
+                            const nextFactor = family.find((unit) => unit.id === nextUnitId)?.factor ?? 1;
+                            setLines((rows) => rows.map((row) =>
+                              row.key === line.key
+                                ? { ...row, unitId: nextUnitId, rate: row.product.type === "physical" && !row.rateTouched ? defaultPhysicalRate(row.unitMrp, nextFactor, taxMode) : row.rate }
+                                : row,
+                            ));
+                          }}
+                        >
+                          {family.map((unit) => <option key={unit.id} value={unit.id}>{unit.code}</option>)}
+                        </Select>
+                      </td>
                       <td className="px-2 py-2"><Input disabled={readOnly} className="w-16" value={line.qty} onChange={(event) => setLines((rows) => rows.map((row) => row.key === line.key ? { ...row, qty: event.target.value } : row))} /></td>
-                      <td className="px-2 py-2"><Input disabled={readOnly} className="w-20" placeholder="Rate" value={line.rate} onChange={(event) => setLines((rows) => rows.map((row) => row.key === line.key ? { ...row, rate: event.target.value } : row))} /></td>
+                      <td className="px-2 py-2"><Input disabled={readOnly} className="w-20" placeholder="Rate" value={line.rate} onChange={(event) => setLines((rows) => rows.map((row) => row.key === line.key ? { ...row, rate: event.target.value, rateTouched: true } : row))} /></td>
                       <td className="px-2 py-2"><Input disabled={readOnly} className="w-16" value={line.discount} onChange={(event) => setLines((rows) => rows.map((row) => row.key === line.key ? { ...row, discount: event.target.value } : row))} /></td>
                       <td className="px-2 py-2">
                         <Select disabled={readOnly} value={line.gstPercent} onChange={(event) => setLines((rows) => rows.map((row) => row.key === line.key ? { ...row, gstPercent: Number(event.target.value), gstOverridden: true } : row))}>
@@ -556,6 +596,11 @@ export function SalesPosPage() {
       </Modal>
     </div>
   );
+}
+
+function defaultPhysicalRate(unitMrp: number | null, factor: number, taxMode: TaxMode): string {
+  if (taxMode !== "inclusive" || unitMrp == null) return "";
+  return roundHalfAway(unitMrp * factor, 2).toFixed(2);
 }
 
 function blankReceipts(): ReceiptRow[] {

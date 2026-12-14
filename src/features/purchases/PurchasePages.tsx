@@ -35,21 +35,25 @@ import { emptyPaymentDetails, paymentDetailsPayload, paymentDetailFieldsFrom, ro
 import { useShop } from "../../lib/shop-context";
 import { pushToast } from "../../lib/toast-bus";
 import { useDebounced } from "../../lib/use-debounced";
+import { useUrlFilters } from "../../lib/use-url-filters";
 import { PayModeSelect, PaymentDetailInputs, PaymentSummaryText } from "../payment-fields";
 import { PartySelect, ProductSearch } from "../pickers";
 import { RecordPaymentModal } from "../settlement";
 import { DocNo, DueText, Money, SearchBox, StatusBadge, SupplyText } from "../widgets";
 
+const PAGE_DEFAULTS = { limit: 25, offset: 0 };
+
 export function PurchaseBillsListPage() {
   const { companyId } = useShop();
-  const [search, setSearch] = useState("");
+  const filters = useUrlFilters();
+  const search = filters.get("search");
   const debounced = useDebounced(search);
-  const [status, setStatus] = useState("");
-  const [supplierId, setSupplierId] = useState("");
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
-  const [limit, setLimit] = useState(25);
-  const [offset, setOffset] = useState(0);
+  const status = filters.get("status");
+  const supplierId = filters.get("supplierId");
+  const fromDate = filters.get("fromDate");
+  const toDate = filters.get("toDate");
+  const limit = filters.getNumber("limit", 25);
+  const offset = filters.getNumber("offset", 0);
   const query = useQuery({
     queryKey: ["purchases", companyId, debounced, status, supplierId, fromDate, toDate, limit, offset],
     queryFn: () => listPurchaseBills(companyId, { search: debounced, status: status || undefined, supplierId: supplierId || undefined, fromDate: fromDate || undefined, toDate: toDate || undefined, limit, offset }),
@@ -60,18 +64,18 @@ export function PurchaseBillsListPage() {
       <PageBody>
         <Card className="overflow-hidden">
           <div className="flex flex-wrap gap-2 border-b border-[#ECEBE5] bg-[#FAF9F6]/70 p-3.5">
-            <SearchBox value={search} onChange={(value) => { setSearch(value); setOffset(0); }} placeholder="Search bill no or supplier" />
-            <Select className="w-auto" value={status} onChange={(event) => { setStatus(event.target.value); setOffset(0); }}>
+            <SearchBox value={search} onChange={(value) => filters.patch({ search: value, offset: 0 }, PAGE_DEFAULTS)} placeholder="Search bill no or supplier" />
+            <Select className="w-auto" value={status} onChange={(event) => filters.patch({ status: event.target.value, offset: 0 }, PAGE_DEFAULTS)}>
               <option value="">Status</option>
               <option value="draft">Draft</option>
               <option value="posted">Posted</option>
             </Select>
             <div className="w-56">
-              <PartySelect kind="supplier" value={supplierId} onChange={(party) => { setSupplierId(party.id); setOffset(0); }} />
+              <PartySelect kind="supplier" value={supplierId} onChange={(party) => filters.patch({ supplierId: party.id, offset: 0 }, PAGE_DEFAULTS)} />
             </div>
-            {supplierId ? <Button size="sm" onClick={() => { setSupplierId(""); setOffset(0); }}>Clear supplier</Button> : null}
-            <Input className="w-auto" type="date" value={fromDate} onChange={(event) => { setFromDate(event.target.value); setOffset(0); }} />
-            <Input className="w-auto" type="date" value={toDate} onChange={(event) => { setToDate(event.target.value); setOffset(0); }} />
+            {supplierId ? <Button size="sm" onClick={() => filters.patch({ supplierId: "", offset: 0 }, PAGE_DEFAULTS)}>Clear supplier</Button> : null}
+            <Input className="w-auto" type="date" value={fromDate} onChange={(event) => filters.patch({ fromDate: event.target.value, offset: 0 }, PAGE_DEFAULTS)} />
+            <Input className="w-auto" type="date" value={toDate} onChange={(event) => filters.patch({ toDate: event.target.value, offset: 0 }, PAGE_DEFAULTS)} />
           </div>
           <DataTable
             columns={[
@@ -89,7 +93,7 @@ export function PurchaseBillsListPage() {
             loading={query.isLoading}
             empty={<div>No purchase bills</div>}
           />
-          <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} onChange={({ limit: nextLimit, offset: nextOffset }) => { setLimit(nextLimit); setOffset(nextOffset); }} />
+          <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} onChange={({ limit: nextLimit, offset: nextOffset }) => filters.patch({ limit: nextLimit, offset: nextOffset }, PAGE_DEFAULTS)} />
         </Card>
       </PageBody>
     </>
@@ -146,10 +150,10 @@ export function PurchaseBillEditPage() {
   );
 }
 
-function PurchaseWait({ title, label, message }: { title: string; label?: string; message?: string }) {
+function PurchaseWait({ title, label, message, backTo = "/purchases" }: { title: string; label?: string; message?: string; backTo?: string }) {
   return (
     <>
-      <PageHeader title={title} />
+      <PageHeader title={title} backTo={backTo} />
       <PageBody>{message ? <ErrorBanner message={message} /> : <p className="text-[13px] text-ink-secondary">{label}</p>}</PageBody>
     </>
   );
@@ -251,7 +255,7 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
     onSuccess: async (saved) => {
       pushToast("success", "Draft saved");
       await queryClient.invalidateQueries({ queryKey: ["purchases", companyId] });
-      if (isNew) navigate(`/purchases/${saved.id}`);
+      if (isNew) navigate(`/purchases/${saved.id}`, { replace: true });
       else await queryClient.invalidateQueries({ queryKey: ["purchase", companyId, doc.id] });
     },
     onError: (err) => setError(errorText(err)),
@@ -286,6 +290,7 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
     <>
       <PageHeader
         title={isNew ? "New purchase bill" : doc.docNo || "Purchase draft"}
+        backTo="/purchases"
         meta={doc ? <StatusBadge status={doc.status} /> : null}
         actions={
           posted && doc ? (
@@ -490,9 +495,10 @@ function patch<T extends { key: string }>(setRows: (updater: (rows: T[]) => T[])
 
 export function PaymentsPage() {
   const { companyId } = useShop();
-  const [status, setStatus] = useState("");
-  const [limit, setLimit] = useState(25);
-  const [offset, setOffset] = useState(0);
+  const filters = useUrlFilters();
+  const status = filters.get("status");
+  const limit = filters.getNumber("limit", 25);
+  const offset = filters.getNumber("offset", 0);
   const [open, setOpen] = useState(false);
   const query = useQuery({ queryKey: ["payments", companyId, status, limit, offset], queryFn: () => listPayments(companyId, { status: status || undefined, limit, offset }) });
   const bills = useQuery({ queryKey: ["purchases", companyId, "posted-due"], queryFn: () => listPurchaseBills(companyId, { status: "posted", limit: 100, offset: 0 }), enabled: open });
@@ -505,7 +511,7 @@ export function PaymentsPage() {
       <PageBody>
         <Card className="overflow-hidden">
           <div className="border-b bg-[#FAF9F6]/70 p-3.5">
-            <Select className="w-auto" value={status} onChange={(event) => setStatus(event.target.value)}>
+            <Select className="w-auto" value={status} onChange={(event) => filters.patch({ status: event.target.value, offset: 0 }, PAGE_DEFAULTS)}>
               <option value="">All</option>
               <option value="draft">Draft</option>
               <option value="posted">Posted</option>
@@ -527,7 +533,7 @@ export function PaymentsPage() {
             loading={query.isLoading}
             empty={<div>No payments</div>}
           />
-          <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} onChange={({ limit: nextLimit, offset: nextOffset }) => { setLimit(nextLimit); setOffset(nextOffset); }} />
+          <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} onChange={({ limit: nextLimit, offset: nextOffset }) => filters.patch({ limit: nextLimit, offset: nextOffset }, PAGE_DEFAULTS)} />
         </Card>
       </PageBody>
       <RecordPaymentModal
@@ -565,9 +571,10 @@ function PostDraft({ id, kind }: { id: string; kind: "payment" }) {
 
 export function DebitNotesPage() {
   const { companyId } = useShop();
-  const [status, setStatus] = useState("");
-  const [limit, setLimit] = useState(25);
-  const [offset, setOffset] = useState(0);
+  const filters = useUrlFilters();
+  const status = filters.get("status");
+  const limit = filters.getNumber("limit", 25);
+  const offset = filters.getNumber("offset", 0);
   const query = useQuery({ queryKey: ["debit-notes", companyId, status, limit, offset], queryFn: () => listDebitNotes(companyId, { status: status || undefined, limit, offset }) });
   return (
     <>
@@ -575,7 +582,7 @@ export function DebitNotesPage() {
       <PageBody>
         <Card className="overflow-hidden">
           <div className="border-b bg-[#FAF9F6]/70 p-3.5">
-            <Select className="w-auto" value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All</option><option value="draft">Draft</option><option value="posted">Posted</option></Select>
+            <Select className="w-auto" value={status} onChange={(event) => filters.patch({ status: event.target.value, offset: 0 }, PAGE_DEFAULTS)}><option value="">All</option><option value="draft">Draft</option><option value="posted">Posted</option></Select>
           </div>
           <DataTable
             columns={[
@@ -592,7 +599,7 @@ export function DebitNotesPage() {
             loading={query.isLoading}
             empty={<div>No debit notes</div>}
           />
-          <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} onChange={({ limit: nextLimit, offset: nextOffset }) => { setLimit(nextLimit); setOffset(nextOffset); }} />
+          <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} onChange={({ limit: nextLimit, offset: nextOffset }) => filters.patch({ limit: nextLimit, offset: nextOffset }, PAGE_DEFAULTS)} />
         </Card>
       </PageBody>
     </>
@@ -610,15 +617,15 @@ export function DebitNoteEditPage() {
   const billId = note.data?.purchaseBillId ?? pickedBillId;
   const bill = useQuery({ queryKey: ["purchase", companyId, billId], queryFn: () => getPurchaseBill(companyId, billId), enabled: Boolean(billId) });
   const bills = useQuery({ queryKey: ["purchases", companyId, "posted-notes"], queryFn: () => listPurchaseBills(companyId, { status: "posted", limit: 100, offset: 0 }), enabled: !id });
-  if (id && note.isLoading) return <PurchaseWait title="Debit note" label="Loading the debit note" />;
-  if (id && note.isError) return <PurchaseWait title="Debit note" message={errorText(note.error)} />;
+  if (id && note.isLoading) return <PurchaseWait title="Debit note" backTo="/debit-notes" label="Loading the debit note" />;
+  if (id && note.isError) return <PurchaseWait title="Debit note" backTo="/debit-notes" message={errorText(note.error)} />;
   if (note.data?.status === "posted") return <DebitNotePosted note={note.data} />;
-  if (billId && bill.isLoading) return <PurchaseWait title="Debit note" label="Loading the purchase bill" />;
-  if (billId && bill.isError) return <PurchaseWait title="Debit note" message={errorText(bill.error)} />;
+  if (billId && bill.isLoading) return <PurchaseWait title="Debit note" backTo="/debit-notes" label="Loading the purchase bill" />;
+  if (billId && bill.isError) return <PurchaseWait title="Debit note" backTo="/debit-notes" message={errorText(bill.error)} />;
   if (!bill.data) {
     return (
       <>
-        <PageHeader title="New debit note" />
+        <PageHeader title="New debit note" backTo="/debit-notes" />
         <PageBody>
           <BillPicker bills={bills.data?.items ?? []} capped={Boolean(bills.data && bills.data.total > bills.data.items.length)} value={pickedBillId} onChange={setPickedBillId} />
         </PageBody>
@@ -654,6 +661,7 @@ function DebitNotePosted({ note }: { note: DebitNote }) {
     <>
       <PageHeader
         title={note.docNo || "Debit note"}
+        backTo="/debit-notes"
         meta={<StatusBadge status={note.status} />}
         actions={<Link to={printHref("debit-notes", note.id)} className="rounded-lg border border-[#D8D7D0] bg-white px-3 py-1.5 text-[12.5px] font-medium">Print</Link>}
       />
@@ -718,7 +726,7 @@ function DebitNoteForm({
     onSuccess: async (saved) => {
       pushToast("success", "Draft saved");
       await queryClient.invalidateQueries({ queryKey: ["debit-notes", companyId] });
-      if (isNew) navigate(`/debit-notes/${saved.id}`);
+      if (isNew) navigate(`/debit-notes/${saved.id}`, { replace: true });
       else await queryClient.invalidateQueries({ queryKey: ["debit-note", companyId, note.id] });
     },
     onError: (err) => setError(errorText(err)),
@@ -746,6 +754,7 @@ function DebitNoteForm({
     <>
       <PageHeader
         title={isNew ? "New debit note" : note.docNo || "Debit note"}
+        backTo="/debit-notes"
         meta={note ? <StatusBadge status={note.status} /> : null}
         actions={
           <>
