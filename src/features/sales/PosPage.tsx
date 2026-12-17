@@ -184,6 +184,10 @@ export function SalesPosPage() {
   const creditOver = creditValue - creditCap > 0.001;
   const staffInactive = Boolean(staffId && staff.data && !staff.data.items.some((member) => member.id === staffId));
   const readOnly = invoice.data?.status === "posted" || Boolean(posted);
+  const hasPhysical = lines.some((line) => line.product.type === "physical");
+  const hasService = lines.some((line) => line.product.type === "service");
+  const mixedBlocked = company.separateServiceSeries && hasPhysical && hasService;
+  const seriesBadge = company.separateServiceSeries && lines.length > 0 && !mixedBlocked ? (hasService ? "Service series" : "Goods series") : null;
   const dirty = draftKey({ customerId: customer?.id ?? "", staffId, saleType, taxMode, docDate, note, credit, billDiscount: sentDiscount, lines, receipts }) !== (baseline ?? draftKey({
     customerId: cash?.id ?? "",
     staffId: null,
@@ -217,7 +221,15 @@ export function SalesPosPage() {
     if (!taxTouched) applyTaxMode(next === "wholesale" ? company.wholesaleTaxMode : company.retailTaxMode);
   }
 
+  function refuseOpposite(product: Product) {
+    if (!company.separateServiceSeries || lines.length === 0) return false;
+    if (!lines.some((line) => line.product.type !== product.type)) return false;
+    pushToast("warning", "Separate service series is on — put physical products and services on separate invoices.");
+    return true;
+  }
+
   function addProduct(product: Product) {
+    if (refuseOpposite(product)) return;
     if (product.trackBatch) {
       setLotFor({ product, lineKey: null });
       return;
@@ -233,6 +245,7 @@ export function SalesPosPage() {
   }
 
   function addLot(product: Product, lot: LotStock, lineKey: string | null) {
+    if (!lineKey && refuseOpposite(product)) return;
     const next = {
       unitId: product.unitId,
       gstPercent: lot.gstPercent,
@@ -274,6 +287,9 @@ export function SalesPosPage() {
   async function persistDraft() {
     if (!customer) throw new Error("Choose a customer");
     if (lines.length === 0) throw new Error("Add a product");
+    if (company.separateServiceSeries && lines.some((line) => line.product.type === "physical") && lines.some((line) => line.product.type === "service")) {
+      throw new Error("Separate service series is on — put physical products and services on separate invoices.");
+    }
     if (creditOver) throw new Error(`Credit cannot exceed ${formatINR(creditCap)}`);
     if (discountParsed.invalid) throw new Error("Bill discount cannot be negative");
     if (preview.billDiscountOver) throw new Error(`Bill discount cannot exceed ${formatINR(preview.subtotalAfterLineDiscount)}`);
@@ -353,7 +369,7 @@ export function SalesPosPage() {
 
   const receiptDetailError = receipts.map((row) => rowPaymentError(row.mode, row, row.amount)).find((message) => message) ?? null;
   const cashBlocked = Boolean(customer?.isCash) && !settled;
-  const postBlocked = readOnly || post.isPending || cashBlocked || staffInactive || overpaid || creditOver || discountParsed.invalid || preview.billDiscountOver || Boolean(receiptDetailError) || lines.length === 0 || !customer;
+  const postBlocked = readOnly || post.isPending || cashBlocked || staffInactive || overpaid || creditOver || discountParsed.invalid || preview.billDiscountOver || Boolean(receiptDetailError) || lines.length === 0 || !customer || mixedBlocked;
   const postRef = useRef(postBlocked);
   postRef.current = postBlocked;
   const postNow = useRef(post.mutate);
@@ -390,6 +406,7 @@ export function SalesPosPage() {
         </div>
         <div className="flex items-center gap-2">
           <Badge tone={readOnly ? "posted" : id ? "draft" : "neutral"}>{readOnly ? `Posted · ${posted?.docNo ?? invoice.data?.docNo ?? ""}` : id ? "Draft saved" : "Draft · Unsaved"}</Badge>
+          {seriesBadge ? <Badge tone="info">{seriesBadge}</Badge> : null}
           <Input type="date" className="w-auto" disabled={readOnly} value={docDate} onChange={(event) => setDocDate(event.target.value)} />
           <span className="hidden text-[11.5px] text-ink-muted xl:inline">F2 Search · F8 Exact cash · Ctrl+Enter Post</span>
         </div>
@@ -397,6 +414,7 @@ export function SalesPosPage() {
       <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_390px] xl:grid-cols-[minmax(0,1fr)_416px]">
         <div className="min-w-0 space-y-3 overflow-y-auto p-4">
           <ErrorBanner message={error} />
+          {mixedBlocked ? <ErrorBanner message="Separate service series is on — put physical products and services on separate invoices." /> : null}
           <div className="flex flex-wrap items-center gap-2">
             <div className="seg-track flex rounded-lg text-[12px] font-medium">
               {(["retail", "wholesale"] as const).map((value) => (
@@ -581,7 +599,7 @@ export function SalesPosPage() {
             {staffInactive ? <div className="rounded-lg border border-[#F0D3A8] bg-[#FEF5E7] px-3 py-2 text-[12.5px] text-[#9A5B13]">Selected staff member is inactive — pick another active staff member or clear before posting.</div> : null}
             <div className="flex gap-2">
             {id && !readOnly ? <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>Delete</Button> : null}
-            <Button className="flex-1" disabled={readOnly || save.isPending || discountParsed.invalid || Boolean(receiptDetailError)} onClick={() => save.mutate()}>Save draft</Button>
+            <Button className="flex-1" disabled={readOnly || save.isPending || discountParsed.invalid || Boolean(receiptDetailError) || mixedBlocked} onClick={() => save.mutate()}>Save draft</Button>
             <Button className="flex-1" variant="primary" disabled={postBlocked} onClick={() => post.mutate()}>{dirty || !id ? "Save & post" : "Post & print"}</Button>
             </div>
           </div>

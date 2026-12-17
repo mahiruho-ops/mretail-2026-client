@@ -600,6 +600,74 @@ _(Coding agent appends entries here, oldest first.)_
 - **Blockers:** None.
 - **Supervisor review:** **Approved (Iteration 2) — Phase 11 (v1.2 Reports & Exports) Complete.** Verified `npx tsc --noEmit` and `npm run build` pass (0 errors) and confirmed all 4 Iteration 1 items are cleanly fixed in `src/features/reports/ReportsPage.tsx` (`space-y-4` on tab wrappers, `key={companyId}` remount on shop switch, clearing `exportError` on `paramsKey` change, and lazy `visited` initialization from `tab`). All v1.2 backend + client deliverables are signed off.
 
+---
+
+### Phase 12 — v1.3 Client Updates: Separate Service Invoice Series, Business Logo & Sales Payment-Mode Breakdown
+
+> **Backend Readiness:** **Complete & tested** (`backend/docs/v1.3-series-logo-sales-payments-api-plan.md`, migration `010_service_series_and_company_logo.sql` applied on dev, API version `1.3.0`, 97/97 automated e2e tests passing + V1–V14 manual checks verified). **Read Section 7 of `backend/docs/v1.3-series-logo-sales-payments-api-plan.md` before coding** — it contains the final verified contract details.
+
+**Goal:** Wire the three v1.3 client features cleanly:
+1. Company-level toggle for separate physical vs service sale invoice series + `service_sale_invoice` series configuration + POS mixed-invoice guard.
+2. Business-level PNG/JPEG logo uploader in Company Settings + authenticated logo display on Sale Invoices, Credit Notes, and Receipt prints.
+3. Payment-mode breakdown (**"Payments against these invoices"**: `Cash`, `UPI`, `Card`, `Bank`, `Credit applied`, `Total paid`) section at the bottom of the Sales Report.
+
+**Scope & Exact Tasks:**
+
+1. **Types & API Clients (`src/api/types.ts`, `src/api/companies.ts`, `src/api/http.ts`):**
+   - Extend `Company` with `separateServiceSeries: boolean`, `hasLogo: boolean`, `logoUpdatedAt: string | null`.
+   - Extend `CompanyInput` with optional `separateServiceSeries?: boolean`.
+   - Extend `DocType` with `"service_sale_invoice"`.
+   - Extend `PrintDocument["company"]` (shared with `PrintVoucher["company"]`) with `hasLogo: boolean`, `logoUpdatedAt: string | null`.
+   - Add `SalesPaymentModeRow` & `SalesPaymentBreakdown` types and optional `paymentBreakdown?: SalesPaymentBreakdown` on `ReportResponse` (present on `GET /reports/sales`).
+   - In `src/api/companies.ts` (reusing `401` / `429` / `ApiError` handling from `src/api/http.ts`):
+     - `uploadCompanyLogo(companyId: string, file: File): Promise<Company>` — `PUT /companies/:companyId/logo` sending the `File` itself as the request body (NOT FormData) with `Content-Type: file.type` and `credentials: "include"`.
+     - `deleteCompanyLogo(companyId: string): Promise<Company>` — `DELETE /companies/:companyId/logo`.
+     - `fetchCompanyLogoBlob(companyId: string, logoUpdatedAt: string | null): Promise<Blob | null>` — `GET /companies/:companyId/logo?v=<logoUpdatedAt>` with `credentials: "include"` (returns `null` on `404`). Create a tiny shared hook `useCompanyLogoUrl(companyId, hasLogo, logoUpdatedAt)` that fetches the blob via React Query / effect, returns an object URL (`URL.createObjectURL(blob)`), and revokes it cleanly on change/unmount. *(Do NOT rely on a plain `<img src={apiUrl}>` because production cross-origin image requests may omit the session cookie.)*
+
+2. **Company Settings (`src/features/settings/CompanySettingsPage.tsx`, `src/components/forms/CompanyFields.tsx`):**
+   - **Business Logo card** (Owner-only):
+     - Shows current logo preview via `useCompanyLogoUrl(companyId, company.hasLogo, company.logoUpdatedAt)` when `company.hasLogo` is true, or a clean placeholder when none.
+     - File picker (`accept="image/png,image/jpeg"`) with clear hint: *"PNG or JPEG, up to 512 KB and 2048 × 2048 px. Shown on sale invoices, credit notes, receipts, and PDF reports."* Validate type (`image/png` | `image/jpeg`) and size (`<= 512 KB`) client-side before uploading, show loading state, toast on success, inline `<ErrorBanner>` for any 400 (including pixel-limit errors), and a **Remove logo** button when `company.hasLogo` is true.
+     - Invalidate `["companies"]` on upload/delete so shop context refreshes everywhere immediately.
+   - **Separate Service Series setting:**
+     - Add a clear `<Switch>` toggle in Shop Profile (or Document Number Series card): **"Use separate invoice series for services"** (`separateServiceSeries`) with concise help text (*"When on, service bills use the Service invoice series and physical goods + services cannot be mixed on the same invoice."*).
+     - If saving `separateServiceSeries: true` returns `409` (prefix clash with `SRV`), surface the server error message verbatim in `<ErrorBanner>` so the owner knows to change the `Service invoice` prefix in Document Number Series first.
+     - Update `DOC_NAMES` in `CompanySettingsPage.tsx` with `service_sale_invoice: "Service invoice"`.
+     - Display `service_sale_invoice` in Document Number Series (all 8 doc types are returned by `GET /document-series`; when `company.separateServiceSeries` is `false`, add a subtle muted subtitle *"Used only when separate service series is enabled"* so it's clear and discoverable).
+
+3. **POS Mixed-Invoice Guard (`src/features/sales/PosPage.tsx`):**
+   - When `company.separateServiceSeries` is `true`:
+     - Compute `hasPhysical` and `hasService` over `lines` (`const mixedBlocked = company.separateServiceSeries && hasPhysical && hasService`).
+     - When `mixedBlocked` is `true` (e.g., opening a pre-existing mixed draft created before the setting was turned on): show a clear inline `<ErrorBanner>` (*"Separate service series is on — put physical products and services on separate invoices."*) and disable **Save draft** and **Save & post**.
+     - When the cart already has physical items (or service items) and `company.separateServiceSeries` is `true`, if the cashier picks an opposite-type item from search or quick shelf, show an immediate warning/toast instead of silently adding a blocked line.
+     - Show a subtle badge near the POS header/summary indicating which series will be used (`Goods series` vs `Service series`) when `company.separateServiceSeries` is `true` and lines are non-empty.
+
+4. **Logo on Printed Documents (`src/features/print/PrintPage.tsx`):**
+   - Use `useCompanyLogoUrl(companyId, showLogo, doc.company.logoUpdatedAt)` where `showLogo` is `doc.company.hasLogo && (doc.kind === "sale_invoice" || doc.kind === "credit_note" || doc.kind === "receipt")`.
+   - On **`TaxPrint`** (`sale_invoice`, `credit_note`) and **`VoucherPrint`** (`receipt`): when the logo URL is loaded, render `<img src={logoUrl} alt={doc.company.legalName} className="max-h-14 max-w-[160px] object-contain" />` cleanly aligned in the print header (e.g., flex header with company name/address/GSTIN on the left and logo on the right, pure crisp `@media print`).
+   - Do not request `/logo` when `!doc.company.hasLogo` (zero 404 console errors).
+
+5. **Payment Mode Breakdown at Bottom of Sales Report (`src/features/reports/ReportsPage.tsx`):**
+   - Below the Sales Report table `<Card>` (when `query.data?.paymentBreakdown` is present), render a crisp **"Payments against these invoices"** `<Card>` (matching the Excel/PDF export heading):
+     - Shows `Cash`, `UPI`, `Card`, `Bank` (with receipt counts and `tabular-nums` amounts), `Credit applied` (count & amount, shown when `creditAppliedAmount > 0` or muted row), and a bold **`Total paid`** row (`formatINR(paymentBreakdown.totalSettled)`), reconciling directly with the KPI strip's `Paid` figure.
+     - Concise subtitle: *"Posted receipts on the matching invoices above (regardless of receipt date) plus applied credit."*
+
+**Verification before marking Phase 12 ready for review:**
+- `npx tsc --noEmit` and `npm run build` pass with 0 errors.
+- Live browser check on Demo Medical Store (and/or `TEST V13 Shop`) covering:
+  1. Company Settings: upload a PNG logo → preview renders via authenticated blob URL → appears cleanly on `/print/sale-invoices/:id`, `/print/receipts/:id`, and `/print/credit-notes/:id` under `@media print` → remove logo → preview clears and prints render with zero 404s.
+  2. Company Settings: toggle `Use separate invoice series for services` on → `Service invoice` series (`SRV`) visible/configurable → POS blocks mixing physical + service items with a clear message and shows series badge → toggle back off cleanly.
+  3. Reports → Sales: bottom **"Payments against these invoices"** card shows Cash / UPI / Card / Bank / Credit applied + Total paid matching the KPI strip across filters (and Excel/PDF exports include it).
+  4. Zero horizontal overflow at `1440px`, `1280px`, and `768px`.
+
+#### Phase 12 — v1.3 Client Updates (Iteration 1)
+- **Status:** Ready for Review
+- **Files touched:** `src/api/http.ts`, `src/api/types.ts`, `src/api/companies.ts`, `src/lib/company-logo.ts`, `src/features/settings/CompanySettingsPage.tsx`, `src/features/sales/PosPage.tsx`, `src/features/print/PrintPage.tsx`, `src/features/reports/ReportsPage.tsx`
+- **What changed:** Company settings has an owner-only logo card and a separate-service-series switch. The logo is uploaded as the file body and shown through an authenticated blob URL on sale invoices, credit notes, and receipts. With the series on, POS refuses a mixed cart, blocks save and post on an existing mixed draft, and shows a Goods series or Service series badge. The sales report ends with Payments against these invoices, and Total paid matches the Paid figure.
+- **Verification:** `npx tsc --noEmit` and `npm run build` passed (`dist/assets/index-BsPK7z7H.js`). On Demo Medical Store, an 80×40 PNG previewed from a `blob:` URL and appeared on INV/2026-27/0019, RCT/2026-27/0008, and CN/2026-27/0005. Under print media the sale logo stayed 40px tall and the print chrome was hidden. Purchase bill PB/2026-27/0006 did not request `/logo`. After Remove logo, the preview read No logo and a reload of INV/2026-27/0019 made no `/logo` request and reported no failed resources. Service invoice showed prefix SRV and the muted “used only when enabled” line while the switch was off. Turning the switch on cleared that line with no 409. POS with Paracetamol showed Goods series and refused Health Checkup with “Separate service series is on — put physical products and services on separate invoices.” A mixed draft saved while the switch was off, then reopened with the switch on, showed that banner and disabled Save draft and Post & print. That draft was deleted (a later GET returned 404) and the switch was turned off. Sales this month showed Cash 4 / ₹1,270.00, UPI 1 / ₹100.00, Card 0 / ₹0.00, Bank 1 / ₹136.00, Credit applied 2 / ₹230.00, Total paid ₹1,736.00, matching Paid ₹1,736.00 (`paidTotal` 1736). From date 10 Dec 2026 changed the card and the Paid KPI to ₹0.00; restoring 1 Dec 2026 brought ₹1,736.00 back. Excel was a PK file of 8,998 bytes with the heading in `xl/sharedStrings.xml`. PDF was `%PDF-1.3`, 22,627 bytes, and its decoded text included “Payments against these invoices” and “Total paid 1,736.00”. Horizontal overflow was 0 at 1440, 1280, and 768 on Reports, Company Settings, POS, and the sale print. Nothing was posted. The logo is removed and the series switch is off.
+- **Blockers:** None. The SRV prefix clash 409 was not provoked: on this shop the next service invoice is SRV/2026-27/0001 and the prefix is not locked. TEST V13 Clash Shop was not used.
+- **Supervisor review:** **Approved (Iteration 1) — Phase 12 (v1.3 Client Updates) Complete.** Verified `npx tsc --noEmit` and `npm run build` pass (0 errors) and audited all 8 touched files (`http.ts`, `types.ts`, `companies.ts`, `company-logo.ts`, `CompanySettingsPage.tsx`, `PosPage.tsx`, `PrintPage.tsx`, `ReportsPage.tsx`). Clean, faithful implementation of the v1.3 contract: `apiBlob` + `useCompanyLogoUrl` handle authenticated blob URLs with proper object-URL cleanup and zero 404s; `CompanySettingsPage` adds the owner-only `Business logo` uploader/remover, `Use separate invoice series for services` toggle (surfacing 409 clashes cleanly), and `Service invoice` (`SRV`) series row; `PosPage` blocks mixed carts on pick, save, and post while showing the active series badge; `PrintPage` renders the logo on sale invoices, credit notes, and receipts; `ReportsPage` displays **"Payments against these invoices"** reconciling with `Paid`. All v1.3 backend + client deliverables are signed off.
+
 
 
 

@@ -5,6 +5,7 @@ import { errorText } from "../../api/http";
 import { getCreditNotePrint, getDebitNotePrint, getPaymentPrint, getPurchasePrint, getReceiptPrint, getSalePrint } from "../../api/prints";
 import type { PrintDocument, PrintVoucher } from "../../api/types";
 import { Button } from "../../components/ui/ui";
+import { useCompanyLogoUrl } from "../../lib/company-logo";
 import { formatDateShort, formatINR, formatQty } from "../../lib/format";
 import { formatPaymentSummary } from "../../lib/payment-details";
 import { useShop } from "../../lib/shop-context";
@@ -28,6 +29,9 @@ export function PrintPage() {
     queryFn: () => loaders[kind as keyof typeof loaders](companyId, id),
     enabled: known && Boolean(id),
   });
+  const doc = query.data;
+  const showLogo = Boolean(doc?.company.hasLogo && (doc.kind === "sale_invoice" || doc.kind === "credit_note" || doc.kind === "receipt"));
+  const logoUrl = useCompanyLogoUrl(companyId, showLogo, doc?.company.logoUpdatedAt ?? null);
   useEffect(() => {
     if (query.data && params.get("autoprint") === "1") window.print();
   }, [query.data, params]);
@@ -41,23 +45,26 @@ export function PrintPage() {
         {!known ? <p>Unknown print type</p> : null}
         {query.isLoading ? <p>Loading document</p> : null}
         {query.isError ? <p>{errorText(query.error)}</p> : null}
-        {query.data && isTaxPrint(query.data) ? <TaxPrint doc={query.data} /> : null}
-        {query.data && isVoucher(query.data) ? <VoucherPrint doc={query.data} /> : null}
+        {query.data && isTaxPrint(query.data) ? <TaxPrint doc={query.data} logoUrl={logoUrl} /> : null}
+        {query.data && isVoucher(query.data) ? <VoucherPrint doc={query.data} logoUrl={logoUrl} /> : null}
       </div>
     </div>
   );
 }
 
-function TaxPrint({ doc }: { doc: PrintDocument }) {
+function TaxPrint({ doc, logoUrl }: { doc: PrintDocument; logoUrl: string | null }) {
   const inter = doc.supplyType === "inter";
   return (
     <article>
-      <header className="border-b border-black pb-3">
-        <h1 className="text-[18px] font-semibold">{titleFor(doc.kind)}</h1>
-        <div className="mt-2 font-semibold">{doc.company.legalName}</div>
-        <div>{doc.company.address}</div>
-        <div>{doc.company.stateName} ({doc.company.stateCode}) · {doc.company.phone}</div>
-        <div className="font-mono-code">GSTIN {doc.company.gstin}</div>
+      <header className="flex items-start justify-between gap-4 border-b border-black pb-3">
+        <div>
+          <h1 className="text-[18px] font-semibold">{titleFor(doc.kind)}</h1>
+          <div className="mt-2 font-semibold">{doc.company.legalName}</div>
+          <div>{doc.company.address}</div>
+          <div>{doc.company.stateName} ({doc.company.stateCode}) · {doc.company.phone}</div>
+          <div className="font-mono-code">GSTIN {doc.company.gstin}</div>
+        </div>
+        {logoUrl ? <img src={logoUrl} alt={doc.company.legalName} className="max-h-14 max-w-[160px] object-contain" /> : null}
       </header>
       <div className="grid grid-cols-2 gap-4 py-3">
         <div>
@@ -121,13 +128,18 @@ function TaxPrint({ doc }: { doc: PrintDocument }) {
   );
 }
 
-function VoucherPrint({ doc }: { doc: PrintVoucher }) {
+function VoucherPrint({ doc, logoUrl }: { doc: PrintVoucher; logoUrl: string | null }) {
   return (
     <article>
-      <h1 className="text-[18px] font-semibold">{doc.kind === "receipt" ? "Receipt voucher" : "Payment voucher"}</h1>
-      <div className="mt-2 font-semibold">{doc.company.legalName}</div>
-      <div>{doc.company.address}</div>
-      <div className="font-mono-code">GSTIN {doc.company.gstin}</div>
+      <header className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-[18px] font-semibold">{doc.kind === "receipt" ? "Receipt voucher" : "Payment voucher"}</h1>
+          <div className="mt-2 font-semibold">{doc.company.legalName}</div>
+          <div>{doc.company.address}</div>
+          <div className="font-mono-code">GSTIN {doc.company.gstin}</div>
+        </div>
+        {logoUrl ? <img src={logoUrl} alt={doc.company.legalName} className="max-h-14 max-w-[160px] object-contain" /> : null}
+      </header>
       <div className="mt-4 grid grid-cols-2 gap-3">
         <div>
           <div>{doc.party.name}</div>
