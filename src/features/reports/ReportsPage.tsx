@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { errorText, type QueryParams } from "../../api/http";
 import { downloadReport, getExpiryReport, getPurchaseReport, getSalesReport, getStockReport } from "../../api/reports";
 import { listStaff } from "../../api/staff";
-import type { ExpiryReportRow, ReportName, SupplyType } from "../../api/types";
+import type { ExpiryReportRow, ReportName, SalesPaymentBreakdown, SupplyType } from "../../api/types";
 import { PageBody, PageHeader } from "../../components/layout/shell";
 import { Badge, Button, Card, DataTable, ErrorBanner, Input, Pagination, Select } from "../../components/ui/ui";
 import { GST_SLABS } from "../../lib/gst";
@@ -206,7 +206,43 @@ function SalesReport({ active, onExport }: { active: boolean; onExport: (state: 
         />
         <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} sizes={PAGE_SIZES} onChange={({ limit: nextLimit, offset: nextOffset }) => { setLimit(nextLimit); setOffset(nextOffset); }} />
       </Card>
+      {query.data?.paymentBreakdown ? <PaymentBreakdown breakdown={query.data.paymentBreakdown} /> : null}
     </>
+  );
+}
+
+const PAYMENT_MODE_LABELS = { cash: "Cash", upi: "UPI", card: "Card", bank: "Bank" } as const;
+
+function PaymentBreakdown({ breakdown }: { breakdown: SalesPaymentBreakdown }) {
+  const creditMuted = breakdown.creditAppliedAmount <= 0;
+  return (
+    <Card className="overflow-hidden">
+      <div className="border-b border-border px-5 py-3">
+        <h2 className="text-[14px] font-semibold tracking-[-0.01em]">Payments against these invoices</h2>
+        <p className="mt-0.5 text-[12px] text-ink-muted">Posted receipts on the matching invoices above (regardless of receipt date) plus applied credit.</p>
+      </div>
+      <table className="w-full text-[13px]">
+        <tbody>
+          {breakdown.byMode.map((row) => (
+            <tr key={row.mode} className="border-b border-[#F0EFE9]">
+              <td className="px-5 py-2">{PAYMENT_MODE_LABELS[row.mode]}</td>
+              <td className="px-3 py-2 text-right tabular-nums text-ink-secondary">{row.receiptCount}</td>
+              <td className="px-5 py-2 text-right tabular-nums">{formatINR(row.amount)}</td>
+            </tr>
+          ))}
+          <tr className={`border-b border-[#F0EFE9] ${creditMuted ? "text-ink-muted" : ""}`}>
+            <td className="px-5 py-2">Credit applied</td>
+            <td className="px-3 py-2 text-right tabular-nums">{breakdown.creditAppliedCount}</td>
+            <td className="px-5 py-2 text-right tabular-nums">{formatINR(breakdown.creditAppliedAmount)}</td>
+          </tr>
+          <tr className="font-semibold">
+            <td className="px-5 py-2.5">Total paid</td>
+            <td />
+            <td className="px-5 py-2.5 text-right tabular-nums">{formatINR(breakdown.totalSettled)}</td>
+          </tr>
+        </tbody>
+      </table>
+    </Card>
   );
 }
 

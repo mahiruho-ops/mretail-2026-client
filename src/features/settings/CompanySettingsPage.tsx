@@ -1,18 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { updateCompany, type CompanyInput } from "../../api/companies";
+import { useEffect, useState, type ChangeEvent } from "react";
+import { deleteCompanyLogo, updateCompany, uploadCompanyLogo, type CompanyInput } from "../../api/companies";
 import { listDocumentSeries, updateDocumentSeries } from "../../api/document-series";
 import { errorText } from "../../api/http";
 import type { DocType, DocumentSeries } from "../../api/types";
 import { CompanyFields, companyFromRecord, companyPayload } from "../../components/forms/CompanyFields";
 import { PageBody, PageHeader } from "../../components/layout/shell";
-import { Badge, Button, Card, ErrorBanner, Field, Input, Modal } from "../../components/ui/ui";
+import { Badge, Button, Card, ErrorBanner, Field, Input, Modal, Switch } from "../../components/ui/ui";
+import { useCompanyLogoUrl } from "../../lib/company-logo";
 import { financialYear, todayISO } from "../../lib/format";
 import { useShop } from "../../lib/shop-context";
 import { pushToast } from "../../lib/toast-bus";
 
 const DOC_NAMES: Record<DocType, string> = {
   sale_invoice: "Sale invoice",
+  service_sale_invoice: "Service invoice",
   credit_note: "Credit note",
   receipt: "Receipt",
   purchase_bill: "Purchase bill",
@@ -26,6 +28,7 @@ export function CompanySettingsPage() {
   const queryClient = useQueryClient();
   const [form, setForm] = useState(() => companyFromRecord(company));
   const [error, setError] = useState<string | null>(null);
+  const [seriesError, setSeriesError] = useState<string | null>(null);
   const [fy, setFy] = useState(financialYear(todayISO()));
   const dirty = JSON.stringify(form) !== JSON.stringify(companyFromRecord(company));
 
@@ -59,6 +62,16 @@ export function CompanySettingsPage() {
     onError: (err) => setError(errorText(err)),
   });
 
+  const seriesToggle = useMutation({
+    mutationFn: (separateServiceSeries: boolean) => updateCompany(companyId, { separateServiceSeries }),
+    onSuccess: async () => {
+      setSeriesError(null);
+      await queryClient.invalidateQueries({ queryKey: ["companies"] });
+      pushToast("success", "Service series setting saved");
+    },
+    onError: (err) => setSeriesError(errorText(err)),
+  });
+
   return (
     <>
       <PageHeader title="Company Settings" meta={dirty ? <Badge tone="draft">Unsaved</Badge> : null} actions={<Button variant="primary" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>Save shop</Button>} />
@@ -68,15 +81,87 @@ export function CompanySettingsPage() {
           <div className="max-w-2xl space-y-4">
             <ErrorBanner message={error} />
             <CompanyFields form={form} onChange={setForm} />
+            {company.role === "owner" ? (
+              <div className="border-t border-border pt-4">
+                <Switch checked={company.separateServiceSeries} disabled={seriesToggle.isPending} label="Use separate invoice series for services" onChange={(value) => seriesToggle.mutate(value)} />
+                <p className="mt-1 max-w-xl text-[12px] text-ink-muted">When on, service bills use the Service invoice series and physical goods + services cannot be mixed on the same invoice.</p>
+                <div className="mt-2"><ErrorBanner message={seriesError} /></div>
+              </div>
+            ) : null}
           </div>
         </Card>
-        <SeriesCard companyId={companyId} fy={fy} setFy={setFy} />
+        {company.role === "owner" ? <LogoCard companyId={companyId} hasLogo={company.hasLogo} logoUpdatedAt={company.logoUpdatedAt} /> : null}
+        <SeriesCard companyId={companyId} fy={fy} setFy={setFy} separateServiceSeries={company.separateServiceSeries} />
       </PageBody>
     </>
   );
 }
 
-function SeriesCard({ companyId, fy, setFy }: { companyId: string; fy: string; setFy: (fy: string) => void }) {
+function LogoCard({ companyId, hasLogo, logoUpdatedAt }: { companyId: string; hasLogo: boolean; logoUpdatedAt: string | null }) {
+  const queryClient = useQueryClient();
+  const logoUrl = useCompanyLogoUrl(companyId, hasLogo, logoUpdatedAt);
+  const [error, setError] = useState<string | null>(null);
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["companies"] });
+    await queryClient.invalidateQueries({ queryKey: ["company-logo", companyId] });
+  };
+  const upload = useMutation({
+    mutationFn: (file: File) => uploadCompanyLogo(companyId, file),
+    onSuccess: async () => {
+      setError(null);
+      await refresh();
+      pushToast("success", "Logo saved");
+    },
+    onError: (err) => setError(errorText(err)),
+  });
+  const remove = useMutation({
+    mutationFn: () => deleteCompanyLogo(companyId),
+    onSuccess: async () => {
+      setError(null);
+      await refresh();
+      pushToast("success", "Logo removed");
+    },
+    onError: (err) => setError(errorText(err)),
+  });
+
+  function onFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.type !== "image/png" && file.type !== "image/jpeg") {
+      setError("Logo must be a PNG or JPEG image");
+      return;
+    }
+    if (file.size > 512 * 1024) {
+      setError("Logo must be 512 KB or smaller");
+      return;
+    }
+    setError(null);
+    upload.mutate(file);
+  }
+
+  return (
+    <Card className="p-5">
+      <h2 className="text-[14px] font-semibold tracking-[-0.01em]">Business logo</h2>
+      <p className="mt-1 max-w-xl text-[12px] text-ink-muted">PNG or JPEG, up to 512 KB and 2048 × 2048 px. Shown on sale invoices, credit notes, receipts, and PDF reports.</p>
+      <div className="mt-4 flex flex-wrap items-center gap-4">
+        <div className="flex h-16 w-40 items-center justify-center overflow-hidden rounded-lg border border-dashed border-[#D8D7D0] bg-[#FAF9F6]">
+          {logoUrl ? <img src={logoUrl} alt="Business logo" className="max-h-14 max-w-[160px] object-contain" /> : <span className="text-[12px] text-ink-muted">No logo</span>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <label className="inline-flex cursor-pointer items-center rounded-lg border border-[#D8D7D0] bg-white px-3 py-1.5 text-[13px] font-medium">
+            {upload.isPending ? "Uploading…" : "Choose logo"}
+            <input id="company-logo" className="sr-only" type="file" accept="image/png,image/jpeg" disabled={upload.isPending} onChange={onFile} />
+          </label>
+          {hasLogo ? <Button disabled={remove.isPending} onClick={() => remove.mutate()}>{remove.isPending ? "Removing…" : "Remove logo"}</Button> : null}
+        </div>
+      </div>
+      <div className="mt-3"><ErrorBanner message={error} /></div>
+    </Card>
+  );
+}
+
+function SeriesCard({ companyId, fy, setFy, separateServiceSeries }: { companyId: string; fy: string; setFy: (fy: string) => void; separateServiceSeries: boolean }) {
   const query = useQuery({ queryKey: ["series", companyId, fy], queryFn: () => listDocumentSeries(companyId, fy) });
   const years = [fy, shiftFy(fy, -1), shiftFy(fy, 1)];
   return (
@@ -97,14 +182,14 @@ function SeriesCard({ companyId, fy, setFy }: { companyId: string; fy: string; s
       </div>
       <div className="divide-y divide-[#F0EFE9]">
         {query.isLoading ? <div className="px-5 py-6 text-[13px] text-ink-muted">Loading series</div> : null}
-        {query.data?.items.map((item) => <SeriesRow key={item.docType} companyId={companyId} fy={query.data.fy} item={item} />)}
+        {query.data?.items.map((item) => <SeriesRow key={item.docType} companyId={companyId} fy={query.data.fy} item={item} separateServiceSeries={separateServiceSeries} />)}
         {query.isError ? <div className="px-5 py-4"><ErrorBanner message={errorText(query.error)} /></div> : null}
       </div>
     </Card>
   );
 }
 
-function SeriesRow({ companyId, fy, item }: { companyId: string; fy: string; item: DocumentSeries }) {
+function SeriesRow({ companyId, fy, item, separateServiceSeries }: { companyId: string; fy: string; item: DocumentSeries; separateServiceSeries: boolean }) {
   const queryClient = useQueryClient();
   const [prefix, setPrefix] = useState(item.prefix);
   const [error, setError] = useState<string | null>(null);
@@ -123,7 +208,10 @@ function SeriesRow({ companyId, fy, item }: { companyId: string; fy: string; ite
   });
   return (
     <div className="grid gap-3 px-5 py-3 md:grid-cols-[180px_140px_1fr_auto] md:items-center">
-      <div className="text-[13px] font-medium">{DOC_NAMES[item.docType]}</div>
+      <div>
+        <div className="text-[13px] font-medium">{DOC_NAMES[item.docType]}</div>
+        {item.docType === "service_sale_invoice" && !separateServiceSeries ? <div className="text-[11.5px] text-ink-muted">Used only when separate service series is enabled</div> : null}
+      </div>
       <Field hint={item.editable ? undefined : `Locked — a document of this type has already posted in FY ${fy}`}>
         <Input
           className="font-mono-code uppercase"

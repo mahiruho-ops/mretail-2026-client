@@ -36,6 +36,9 @@ export type Company = {
   phone: string;
   retailTaxMode: TaxMode;
   wholesaleTaxMode: TaxMode;
+  separateServiceSeries: boolean;
+  hasLogo: boolean;
+  logoUpdatedAt: string | null;
   updatedAt: string;
 };
 
@@ -45,6 +48,7 @@ export type DocType =
   | "payment"
   | "debit_note"
   | "sale_invoice"
+  | "service_sale_invoice"
   | "receipt"
   | "credit_note";
 
@@ -631,6 +635,8 @@ export type PrintCompany = {
   stateCode: string;
   stateName: string;
   phone: string;
+  hasLogo: boolean;
+  logoUpdatedAt: string | null;
 };
 
 export type PrintDocument = {
@@ -692,6 +698,21 @@ export type ReportResponse<S, R> = {
   total: number;
   limit: number;
   offset: number;
+  paymentBreakdown?: SalesPaymentBreakdown;
+};
+
+export type SalesPaymentModeRow = {
+  mode: PayMode;
+  receiptCount: number;
+  amount: number;
+};
+
+export type SalesPaymentBreakdown = {
+  byMode: SalesPaymentModeRow[];
+  receiptsTotal: number;
+  creditAppliedCount: number;
+  creditAppliedAmount: number;
+  totalSettled: number;
 };
 
 export type SalesReportRow = {

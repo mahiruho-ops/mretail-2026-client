@@ -108,6 +108,26 @@ export function apiSend<T>(method: "POST" | "PATCH" | "DELETE", path: string, bo
 
 export type QueryParams = Record<string, string | number | boolean | undefined | null>;
 
+export async function apiBlob(path: string): Promise<Blob | null> {
+  const response = await fetch(`${API_BASE}${path}`, { credentials: "include" });
+  if (response.status === 401) return redirectToAuth();
+  if (response.status === 429) throw rateLimit(response);
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    const text = await response.text();
+    let body: unknown = null;
+    if (text) {
+      try {
+        body = JSON.parse(text) as unknown;
+      } catch {
+        body = null;
+      }
+    }
+    throw new ApiError(response.status, messagesFromBody(body));
+  }
+  return response.blob();
+}
+
 export async function apiDownload(path: string, fallbackName: string): Promise<string> {
   const response = await fetch(`${API_BASE}${path}`, { credentials: "include" });
   if (response.status === 401) return redirectToAuth();
