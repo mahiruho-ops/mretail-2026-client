@@ -39,7 +39,142 @@ export type Company = {
   separateServiceSeries: boolean;
   hasLogo: boolean;
   logoUpdatedAt: string | null;
+  billing: CompanyBilling;
   updatedAt: string;
+};
+
+export type BillingStatus = "trialing" | "active" | "expired" | "none";
+
+export type CompanyBilling = {
+  status: BillingStatus;
+  planCode: string | null;
+  planName: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  daysRemaining: number;
+  inGracePeriod: boolean;
+  readOnly: boolean;
+};
+
+export type AppliedOffer = {
+  id: string;
+  kind: "seasonal" | "coupon";
+  name: string;
+  code: string | null;
+  discountType: "percent" | "flat";
+  discountPercent: number | null;
+  discountAmountPaise: number | null;
+  maxDiscountPaise: number | null;
+};
+
+export type BillingQuote = {
+  planId: string;
+  planCode: string;
+  planName: string;
+  planPriceId: string;
+  intervalUnit: "day" | "month" | "year";
+  intervalCount: number;
+  baseAmountPaise: number;
+  seasonalOffer: AppliedOffer | null;
+  seasonalDiscountPaise: number;
+  couponOffer: AppliedOffer | null;
+  couponDiscountPaise: number;
+  taxableAmountPaise: number;
+  taxPercent: number;
+  supplyType: "intra" | "inter";
+  cgstPaise: number;
+  sgstPaise: number;
+  igstPaise: number;
+  totalTaxPaise: number;
+  totalAmountPaise: number;
+  notice: string | null;
+  amounts: {
+    base: number;
+    seasonalDiscount: number;
+    couponDiscount: number;
+    taxable: number;
+    cgst: number;
+    sgst: number;
+    igst: number;
+    totalTax: number;
+    total: number;
+  };
+};
+
+export type BillingPlan = {
+  id: string;
+  code: string;
+  name: string;
+  description: string;
+  amountPaise: number;
+  taxPercent: number;
+  intervalUnit: "day" | "month" | "year";
+  intervalCount: number;
+};
+
+export type BillingOrder = {
+  id: string;
+  companyId: string;
+  status: "created" | "paid" | "failed" | "refunded" | "cancelled";
+  paymentMethod: "razorpay" | "manual" | "free_coupon";
+  planId: string;
+  planCode: string;
+  planName: string;
+  currency: "INR";
+  baseAmountPaise: number;
+  seasonalOfferId: string | null;
+  seasonalOfferName: string | null;
+  seasonalDiscountPaise: number;
+  couponOfferId: string | null;
+  couponCode: string | null;
+  couponDiscountPaise: number;
+  taxableAmountPaise: number;
+  taxPercent: number;
+  supplyType: "intra" | "inter";
+  cgstPaise: number;
+  sgstPaise: number;
+  igstPaise: number;
+  totalAmountPaise: number;
+  durationDays: number | null;
+  invoiceNo: string | null;
+  invoiceDate: string | null;
+  periodStartsAt: string | null;
+  periodEndsAt: string | null;
+  razorpayOrderId: string | null;
+  razorpayPaymentId: string | null;
+  manualReference: string;
+  note: string;
+  paidAt: string | null;
+  createdAt: string;
+};
+
+export type BillingStatusResponse = {
+  billing: CompanyBilling;
+  plan: BillingPlan;
+  quote: BillingQuote;
+  onlinePaymentEnabled: boolean;
+  orders: BillingOrder[];
+};
+
+export type BillingCheckoutResponse =
+  | { mode: "free_activated"; order: BillingOrder; billing: CompanyBilling }
+  | {
+      mode: "razorpay";
+      orderId: string;
+      razorpayOrderId: string;
+      keyId: string;
+      amountPaise: number;
+      currency: "INR";
+      prefill: { name: string; email: string; contact: string };
+      companyName: string;
+      description: string;
+    };
+
+export type BillingVerifyInput = {
+  orderId: string;
+  razorpayOrderId: string;
+  razorpayPaymentId: string;
+  razorpaySignature: string;
 };
 
 export type DocType =

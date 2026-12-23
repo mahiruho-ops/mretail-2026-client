@@ -29,7 +29,8 @@ const quickTabs: Array<{ id: QuickTab; label: string }> = [
 const PRODUCT_DEFAULTS = { tab: "all", active: "true", tracking: "all", limit: 25, offset: 0 };
 
 export function ProductsListPage() {
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const filters = useUrlFilters();
   const search = filters.get("search");
   const debounced = useDebounced(search);
@@ -140,7 +141,7 @@ export function ProductsListPage() {
       <PageHeader
         title="Products"
         meta={<span className="rounded-full bg-[#ECEBE5] px-2 py-0.5 font-mono-code text-[11.5px] text-[#575B56]">{query.data?.total ?? 0}</span>}
-        actions={<Link to="/products/new" className="inline-flex items-center rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white hover:bg-brand-hover">Add product</Link>}
+        actions={billingReadOnly ? <span className="inline-flex items-center rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white opacity-50">Add product</span> : <Link to="/products/new" className="inline-flex items-center rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white hover:bg-brand-hover">Add product</Link>}
       />
       <PageBody>
         <Card className="overflow-hidden">
@@ -195,7 +196,7 @@ export function ProductsListPage() {
             rows={query.data?.items ?? []}
             rowKey={(row) => row.id}
             loading={query.isLoading}
-            empty={filtersOn ? <EmptyState title="No matching products" body="Clear a filter to see the catalog again." action={<Button onClick={resetFilters}>Clear all filters</Button>} /> : <EmptyState title="No products yet" body="Add a physical good or a service." action={<Link to="/products/new" className="text-[13px] font-medium text-brand">Add product</Link>} />}
+            empty={filtersOn ? <EmptyState title="No matching products" body="Clear a filter to see the catalog again." action={<Button onClick={resetFilters}>Clear all filters</Button>} /> : <EmptyState title="No products yet" body="Add a physical good or a service." action={billingReadOnly ? <span className="text-[13px] text-ink-muted">Add product</span> : <Link to="/products/new" className="text-[13px] font-medium text-brand">Add product</Link>} />}
           />
           {query.data && "capped" in query.data && query.data.capped ? <p className="border-t border-[#ECEBE5] px-4 py-2 text-[12px] text-[#757973]">Expiring matches are taken from the first 100 physical products. The list API has no expiry filter.</p> : null}
           <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} onChange={({ limit: nextLimit, offset: nextOffset }) => filters.patch({ limit: nextLimit, offset: nextOffset }, PRODUCT_DEFAULTS)} />
@@ -290,7 +291,8 @@ export function ProductEditPage() {
 function ProductEditor({ product }: { product: Product | null }) {
   const isNew = !product;
   const navigate = useNavigate();
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const queryClient = useQueryClient();
   const units = useQuery({ queryKey: ["units", companyId], queryFn: () => listUnits(companyId) });
   const bases = (units.data ?? []).filter((unit) => unit.baseUnitId === null && unit.isActive);
@@ -381,7 +383,7 @@ function ProductEditor({ product }: { product: Product | null }) {
         title={isNew ? "New product" : draft.name || "Product"}
         backTo="/products"
         meta={dirty && !isNew ? <Badge tone="draft">Unsaved</Badge> : product ? <Mono>{product.sku}</Mono> : null}
-        actions={<Button variant="primary" disabled={save.isPending} onClick={() => save.mutate()}>{isNew ? "Create product" : "Save product"}</Button>}
+        actions={<Button variant="primary" disabled={billingReadOnly || save.isPending} onClick={() => save.mutate()}>{isNew ? "Create product" : "Save product"}</Button>}
       />
       <PageBody>
         <div className="grid items-start gap-5 lg:grid-cols-12">
@@ -431,14 +433,14 @@ function ProductEditor({ product }: { product: Product | null }) {
                 <div>
                   <div className="mb-2 flex items-center justify-between">
                     <span className="text-[12px] font-medium text-[#4E524E]">Derived pack units ({base?.code ?? "base"})</span>
-                    <button type="button" className="text-[12px] font-medium text-brand hover:underline" onClick={() => setAddingPack((open) => !open)}>+ New pack unit</button>
+                    <button type="button" disabled={billingReadOnly} className="text-[12px] font-medium text-brand hover:underline disabled:opacity-50" onClick={() => setAddingPack((open) => !open)}>+ New pack unit</button>
                   </div>
                   {addingPack ? (
                     <div className="mb-3 grid gap-2 rounded-lg border border-[#E2E1DB] bg-[#FAF9F6] p-3 sm:grid-cols-12">
                       <Input className="sm:col-span-5" placeholder="Pack name" value={packName} onChange={(event) => setPackName(event.target.value)} />
                       <Input className="font-mono-code uppercase sm:col-span-3" placeholder="Code" value={packCode} onChange={(event) => setPackCode(event.target.value.toUpperCase())} />
                       <Input className="sm:col-span-2" placeholder="Factor" inputMode="decimal" value={packFactor} onChange={(event) => setPackFactor(event.target.value)} />
-                      <Button variant="primary" className="sm:col-span-2" disabled={addPack.isPending} onClick={() => addPack.mutate()}>Add</Button>
+                      <Button variant="primary" className="sm:col-span-2" disabled={billingReadOnly || addPack.isPending} onClick={() => addPack.mutate()}>Add</Button>
                     </div>
                   ) : null}
                   <div className="overflow-hidden rounded-lg border border-[#ECEBE5]">
@@ -490,7 +492,7 @@ function ProductEditor({ product }: { product: Product | null }) {
                   <h2 className="text-[13px] font-semibold">Catalog status</h2>
                   <p className="mt-0.5 text-[11.5px] text-[#757973]">{draft.isActive ? "Visible in POS and purchase search" : "Archived — hidden from new documents"}</p>
                 </div>
-                {!isNew ? <Switch checked={draft.isActive} onChange={(isActive) => setDraft({ ...draft, isActive })} /> : null}
+                {!isNew ? <Switch checked={draft.isActive} disabled={billingReadOnly} onChange={(isActive) => setDraft({ ...draft, isActive })} /> : null}
               </div>
               {!isNew ? <p className="border-t border-[#F0EFE9] pt-2 text-[11.5px] text-[#7A7E78]">Used on documents: {product?.usedOnDocs ? "yes" : "no"}. Masters are deactivated, never deleted.</p> : null}
             </Card>
@@ -559,7 +561,7 @@ function LotRailRow({ lot, unitCode }: { lot: LotStock; unitCode: string }) {
 }
 
 function ProductActiveButton({ product }: { product: Product }) {
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
   const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationFn: () => updateProduct(companyId, product.id, { isActive: !product.isActive }),
@@ -569,5 +571,5 @@ function ProductActiveButton({ product }: { product: Product }) {
     },
     onError: (error) => pushToast("error", errorText(error)),
   });
-  return <Button size="sm" disabled={mutation.isPending} onClick={() => mutation.mutate()}>{product.isActive ? "Archive" : "Restore"}</Button>;
+  return <Button size="sm" disabled={company.billing.readOnly || mutation.isPending} onClick={() => mutation.mutate()}>{product.isActive ? "Archive" : "Restore"}</Button>;
 }

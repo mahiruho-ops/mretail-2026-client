@@ -19,7 +19,8 @@ import { DocNo, Mono, StatusBadge } from "../widgets";
 const OPENING_DEFAULTS = { limit: 25, offset: 0 };
 
 export function OpeningStocksListPage() {
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const filters = useUrlFilters();
   const status = filters.get("status");
   const limit = filters.getNumber("limit", 25);
@@ -30,7 +31,7 @@ export function OpeningStocksListPage() {
   });
   return (
     <>
-      <PageHeader title="Opening Stock" actions={<Link to="/opening-stocks/new" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New entry</Link>} />
+      <PageHeader title="Opening Stock" actions={billingReadOnly ? <span className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white opacity-50">New entry</span> : <Link to="/opening-stocks/new" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New entry</Link>} />
       <PageBody>
         <Card className="overflow-hidden">
           <div className="border-b border-[#ECEBE5] bg-[#FAF9F6]/70 p-3.5">
@@ -104,7 +105,7 @@ function OpeningStockWait({ title, label, message }: { title: string; label?: st
 function OpeningStockEditor({ doc, products }: { doc: OpeningStock | null; products: Map<string, Product> }) {
   const isNew = !doc;
   const navigate = useNavigate();
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
   const queryClient = useQueryClient();
   const units = useQuery({ queryKey: ["units", companyId], queryFn: () => listUnits(companyId) });
   const [docDate, setDocDate] = useState(doc?.docDate ?? todayISO());
@@ -124,7 +125,8 @@ function OpeningStockEditor({ doc, products }: { doc: OpeningStock | null; produ
     })),
   );
   const [error, setError] = useState<string | null>(null);
-  const posted = doc?.status === "posted";
+  const postedDoc = doc?.status === "posted";
+  const posted = postedDoc || company.billing.readOnly;
 
   function addProduct(product: Product) {
     setLines((current) => [
@@ -262,7 +264,7 @@ function OpeningStockEditor({ doc, products }: { doc: OpeningStock | null; produ
             </table>
           </div>
         </Card>
-        {posted && doc ? (
+        {postedDoc && doc ? (
           <Card className="overflow-hidden">
             <div className="border-b border-border px-4 py-3 text-[13px] font-medium">Lots created</div>
             <DataTable

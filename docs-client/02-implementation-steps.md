@@ -668,7 +668,167 @@ _(Coding agent appends entries here, oldest first.)_
 - **Blockers:** None. The SRV prefix clash 409 was not provoked: on this shop the next service invoice is SRV/2026-27/0001 and the prefix is not locked. TEST V13 Clash Shop was not used.
 - **Supervisor review:** **Approved (Iteration 1) — Phase 12 (v1.3 Client Updates) Complete.** Verified `npx tsc --noEmit` and `npm run build` pass (0 errors) and audited all 8 touched files (`http.ts`, `types.ts`, `companies.ts`, `company-logo.ts`, `CompanySettingsPage.tsx`, `PosPage.tsx`, `PrintPage.tsx`, `ReportsPage.tsx`). Clean, faithful implementation of the v1.3 contract: `apiBlob` + `useCompanyLogoUrl` handle authenticated blob URLs with proper object-URL cleanup and zero 404s; `CompanySettingsPage` adds the owner-only `Business logo` uploader/remover, `Use separate invoice series for services` toggle (surfacing 409 clashes cleanly), and `Service invoice` (`SRV`) series row; `PosPage` blocks mixed carts on pick, save, and post while showing the active series badge; `PrintPage` renders the logo on sale invoices, credit notes, and receipts; `ReportsPage` displays **"Payments against these invoices"** reconciling with `Paid`. All v1.3 backend + client deliverables are signed off.
 
+---
+
+### Phase 13 — v1.4 Client Part 1: Billing API, Subscription Page, Offers/Coupons, Razorpay Checkout & Invoice PDFs
+
+> **Backend Readiness:** **Complete & tested** (`backend/docs/v1.4-paywall-billing-api-plan.md` §11, migration `011_billing_paywall.sql` applied on dev, API version `1.4.1`, 111/111 automated e2e tests + B1–B16 & A1–A16 manual checks passed). **Read Section 11 of `backend/docs/v1.4-paywall-billing-api-plan.md` before coding** — it is the source of truth for response shapes and checkout/polling semantics.
+> **Split note:** v1.4 client work is split into **Phase 13** (Billing API + `/billing` page + Razorpay Checkout + Invoice PDFs) and **Phase 14** (global billing banner + read-only paywall mode across all screens + `402 SUBSCRIPTION_REQUIRED` recovery). Finish and verify Phase 13 first before starting Phase 14.
+
+**Goal:** Give every business a clean `/billing` screen showing current subscription/trial validity, annual plan pricing with automatic seasonal discounts, live coupon validation, Razorpay Checkout (plus 100%-off instant activation and webhook polling fallback), and downloadable GST Tax Invoice PDFs.
+
+**Scope & Exact Tasks:**
+
+1. **Types & Billing API Client (`src/api/types.ts`, `src/api/billing.ts`):**
+   - Extend `Company` in `src/api/types.ts` with `billing: CompanyBilling`:
+     ```ts
+     export type BillingStatus = "trialing" | "active" | "expired" | "none";
+
+     export type CompanyBilling = {
+       status: BillingStatus;
+       planCode: string | null;
+       planName: string | null;
+       startsAt: string | null;
+       endsAt: string | null;
+       daysRemaining: number;
+       inGracePeriod: boolean;
+       readOnly: boolean;
+     };
+     ```
+   - Add billing types matching the verified backend contract (`billing-store.ts`, `quote.ts`, `billing.service.ts`):
+     - `AppliedOffer`: `{ id, kind: "seasonal" | "coupon", name, code: string | null, discountType: "percent" | "flat", discountPercent: number | null, discountAmountPaise: number | null, maxDiscountPaise: number | null }`
+     - `BillingQuote`: `{ planId, planCode, planName, planPriceId, intervalUnit: "day" | "month" | "year", intervalCount: number, baseAmountPaise: number, seasonalOffer: AppliedOffer | null, seasonalDiscountPaise: number, couponOffer: AppliedOffer | null, couponDiscountPaise: number, taxableAmountPaise: number, taxPercent: number, supplyType: "intra" | "inter", cgstPaise: number, sgstPaise: number, igstPaise: number, totalTaxPaise: number, totalAmountPaise: number, notice: string | null, amounts: { base: number; seasonalDiscount: number; couponDiscount: number; taxable: number; cgst: number; sgst: number; igst: number; totalTax: number; total: number } }`
+     - `BillingPlan`: `{ id, code, name, description, amountPaise: number, taxPercent: number, intervalUnit: "day" | "month" | "year", intervalCount: number }`
+     - `BillingOrder`: `{ id, companyId, status: "created" | "paid" | "failed" | "refunded" | "cancelled", paymentMethod: "razorpay" | "manual" | "free_coupon", planId, planCode, planName, currency: "INR", baseAmountPaise: number, seasonalOfferId: string | null, seasonalOfferName: string | null, seasonalDiscountPaise: number, couponOfferId: string | null, couponCode: string | null, couponDiscountPaise: number, taxableAmountPaise: number, taxPercent: number, supplyType: "intra" | "inter", cgstPaise: number, sgstPaise: number, igstPaise: number, totalAmountPaise: number, durationDays: number | null, invoiceNo: string | null, invoiceDate: string | null, periodStartsAt: string | null, periodEndsAt: string | null, razorpayOrderId: string | null, razorpayPaymentId: string | null, manualReference: string, note: string, paidAt: string | null, createdAt: string }`
+     - `BillingStatusResponse`: `{ billing: CompanyBilling; plan: BillingPlan; quote: BillingQuote; onlinePaymentEnabled: boolean; orders: BillingOrder[] }`
+     - `BillingCheckoutResponse`:
+       - `{ mode: "free_activated"; order: BillingOrder; billing: CompanyBilling }`
+       - `| { mode: "razorpay"; orderId: string; razorpayOrderId: string; keyId: string; amountPaise: number; currency: "INR"; prefill: { name: string; email: string; contact: string }; companyName: string; description: string }`
+     - `BillingVerifyInput`: `{ orderId: string; razorpayOrderId: string; razorpayPaymentId: string; razorpaySignature: string }`
+   - Create `src/api/billing.ts`:
+     - `getBillingStatus(companyId: string): Promise<BillingStatusResponse>` (`GET /companies/:companyId/billing/status`)
+     - `quoteBilling(companyId: string, couponCode?: string): Promise<BillingQuote>` (`POST /companies/:companyId/billing/quote`, sending `{ couponCode }` when non-empty else `{}`)
+     - `checkoutBilling(companyId: string, couponCode?: string): Promise<BillingCheckoutResponse>` (`POST /companies/:companyId/billing/checkout`)
+     - `verifyBilling(companyId: string, input: BillingVerifyInput): Promise<{ order: BillingOrder; billing: CompanyBilling }>` (`POST /companies/:companyId/billing/verify`)
+     - `downloadBillingInvoice(companyId: string, orderId: string, invoiceNo: string): Promise<string>` — uses existing `apiDownload(\`/companies/${companyId}/billing/orders/${orderId}/invoice.pdf\`, \`mRetail-Invoice-${invoiceNo.replaceAll("/", "-")}.pdf\`)`.
+
+2. **Lazy Razorpay Checkout Loader (`src/lib/razorpay.ts`):**
+   - Load `https://checkout.razorpay.com/v1/checkout.js` lazily ONLY when the owner clicks Pay on `/billing` (do NOT add a `<script>` tag to `index.html`, so non-billing pages stay 100% self-contained).
+   - Memoize the loading promise, handle script load failure cleanly (clear the cached promise on error so retry works), and provide minimal TypeScript declarations for `window.Razorpay`.
+
+3. **Navigation & Route (`src/components/layout/nav.ts`, `src/App.tsx`):**
+   - Add `{ to: "/billing", label: "Billing", icon: ReceiptText }` (or `BadgeIndianRupee` / `Receipt` from `lucide-react`) under `"Shop & Team"` in `NAV` (so it also appears in `Ctrl+K` Command Palette).
+   - Register `<Route path="billing" element={<BillingPage />} />` inside `OperationsShell` in `src/App.tsx`.
+
+4. **Billing Page (`src/features/billing/BillingPage.tsx`):**
+   - Key state cleanly on `companyId` (switching shops resets any entered coupon, quote error, and polling timer cleanly!).
+   - **Section A — Current Subscription Card:**
+     - Status badge: `Trialing` (amber/blue), `Active` (green), `Grace period` (amber when `inGracePeriod`), `Expired` (red), or `No subscription` (red/neutral when `status === "none"`).
+     - Shows plan name, validity window (`startsAt` → `endsAt`, formatted cleanly in IST date), and `daysRemaining` (e.g., `"14 days left"` / `"Expires on 04 Jan 2027"`).
+     - When `billing.status === "active"` or `"trialing"`, include a short reassuring note: *"Renewing early adds 1 full year to your current end date — you keep every remaining day."*
+   - **Section B — Subscribe / Renew Card (Owner-only action; non-owners see plan info read-only with Pay & coupon hidden):**
+     - Displays `plan.name` (`mRetail Annual`), `plan.description`, base price (`₹12,000.00 / year + 18% GST`).
+     - **Coupon input row** (Owner-only): uppercase text input + **Apply** button + **Remove** button when a coupon is applied.
+       - Calls `POST /billing/quote` with trimmed uppercase `couponCode`.
+       - Surfaces any `400` server error verbatim inline (e.g. invalid/expired/already-used coupon) without wiping the base quote.
+       - When `quote.notice` is non-null (e.g., seasonal offer saves more than the entered coupon), show a clear info callout displaying `quote.notice` verbatim.
+     - **Live Price Breakdown table (`tabular-nums`, using `quote.amounts` + `formatINR`):**
+       - Base price (`quote.amounts.base`)
+       - Seasonal discount row (when `quote.seasonalDiscountPaise > 0`, showing `quote.seasonalOffer?.name` and `- ₹...`)
+       - Coupon discount row (when `quote.couponDiscountPaise > 0`, showing `quote.couponOffer?.code` and `- ₹...`)
+       - Taxable amount (`quote.amounts.taxable`)
+       - GST row(s): if `quote.supplyType === "intra"` show `CGST (9%)` + `SGST (9%)`; if `"inter"` show `IGST (18%)` (using `quote.taxPercent / 2` and `quote.taxPercent`).
+       - Bold **Total payable** (`quote.amounts.total`).
+     - **Primary CTA button** (Owner-only):
+       - Label: `"Activate free"` when `quote.totalAmountPaise === 0`; otherwise `"Renew now"` (if `billing.status === "active"`) or `"Subscribe now"` (if `trialing`/`expired`/`none`).
+       - If `!data.onlinePaymentEnabled && quote.totalAmountPaise > 0`: disable Pay button and show a muted inline note (*"Online payments are currently unavailable. Please contact support to activate this business."*). Note: 100%-off coupons (`totalAmountPaise === 0`) MUST remain clickable even when `onlinePaymentEnabled === false`!
+       - **Checkout flow on click:**
+         1. Call `POST /billing/checkout` with applied `couponCode` (if any).
+         2. If `result.mode === "free_activated"`: toast success, clear applied coupon, invalidate `["companies"]` and `["billing", companyId]`.
+         3. If `result.mode === "razorpay"`: load `checkout.js` via `src/lib/razorpay.ts`, open `new window.Razorpay({ key: result.keyId, order_id: result.razorpayOrderId, amount: result.amountPaise, currency: result.currency, name: result.companyName || "mRetail", description: result.description, prefill: result.prefill, handler, modal: { ondismiss } })`.
+            - **`handler(response)`:** immediately call `POST /billing/verify` with `{ orderId: result.orderId, razorpayOrderId: response.razorpay_order_id, razorpayPaymentId: response.razorpay_payment_id, razorpaySignature: response.razorpay_signature }`; on success toast *"Subscription activated"*, invalidate `["companies"]` and `["billing", companyId]`; on error show `<ErrorBanner>` and offer polling check.
+            - **Webhook polling fallback (modal dismissed / UPI redirect without handler):** when `ondismiss` fires after opening Checkout (without `handler` having completed), start a clean cancellable poll (`GET /billing/status` every 3 seconds, up to 20 attempts / 60 seconds) showing an inline status banner (*"Checking payment status…"* / *"Payment received, activating…"*) with a **Stop checking** button. Stop immediately if the order transitions to `"paid"` (toast success + invalidate `["companies"]` & `["billing", companyId]`), or on unmount / shop switch.
+   - **Section C — Orders & Invoices Table:**
+     - Columns (`tabular-nums`): `Date`, `Invoice No`, `Plan & Period`, `Method` (`Razorpay` / `Manual` / `Free coupon`), `Status` badge (`paid`, `created`, `failed`, `refunded`, `cancelled`), `Total` (`formatINR(order.totalAmountPaise / 100)`), and **Invoice PDF** action.
+     - Show **Download PDF** button ONLY when `order.invoiceNo !== null` (₹0 / comp / unpaid orders have no invoice PDF and show `—`). Clicking calls `downloadBillingInvoice(...)` with per-row loading state and `<ErrorBanner>` on failure.
+     - Show empty state when `orders.length === 0`.
+
+**Verification before marking Phase 13 ready for review:**
+- `npx tsc --noEmit` and `npm run build` pass with 0 errors.
+- Live browser check on dev covering:
+  1. Navigate to `/billing` from sidebar and via `Ctrl+K` Command Palette; verify current subscription card (`status`, dates, `daysRemaining`), plan price (`₹12,000.00`), GST breakdown (intra vs inter), and orders list render accurately.
+  2. Test coupon input with an invalid code → verbatim `400` error shown inline without clearing base quote.
+  3. On a shop with a paid order that has `invoiceNo` (or test order), verify **Download PDF** downloads a valid `.pdf` file (`%PDF-`) and ₹0 / comp orders show `—` instead of a broken button.
+  4. Switching shops on `/billing` resets coupon input/errors and loads the new shop's billing status cleanly.
+  5. Zero horizontal overflow at `1440px`, `1280px`, and `768px`.
+
+#### Phase 13 — v1.4 Client Part 1 (Iteration 1)
+- **Status:** Ready for Review
+- **Files touched:** `src/api/types.ts`, `src/api/billing.ts`, `src/lib/razorpay.ts`, `src/components/layout/nav.ts`, `src/App.tsx`, `src/features/billing/BillingPage.tsx`
+- **What changed:** Billing is in Shop & Team and the command palette, at `/billing`. The page shows the current subscription, the annual plan with a live GST breakdown, an owner-only coupon field, and the orders table. Razorpay Checkout loads only when Pay is clicked. A 100% coupon can activate without online payment. Invoice PDFs download through the existing credentialed download helper. Switching shops remounts the page, so a coupon and any payment poll do not carry over.
+- **Verification:** `npx tsc --noEmit` and `npm run build` passed (`dist/assets/index-p0QFBpiG.js`). On Demo Medical Store, Billing opened from the sidebar and from the command palette. The card showed Trialing, mRetail Annual, 21 Dec 2026 → 04 Jan 2027, 12 days left, and Expires on 04 Jan 2027. The plan price was ₹12,000.00 / year + 18% GST, with IGST (18%) ₹2,160.00 and Total payable ₹14,160.00. Applying `NOTAREALCODE` showed `Invalid coupon code` and left the base quote and total unchanged. Switching to Sharma Medical Store cleared that coupon and error and loaded Sharma’s trialing status. TEST V14 State19 Shop showed Active, Renew now, CGST (9%) ₹1,080.00 and SGST (9%) ₹1,080.00, and invoice MRB/2026-27/0001. Download PDF saved `mRetail-Invoice-MRB-2026-27-0001.pdf` (`%PDF-`, 20,091 bytes). TEST V14 None Shop 2 listed three paid invoices with Download PDF, and two ₹0.00 manual orders showed `—` with no download button. Horizontal overflow on `/billing` was 0 at 1440, 1280, and 768. The switcher was returned to Demo Medical Store. No checkout was started and nothing was posted.
+- **Blockers:** None. Demo Medical Store has no billing orders, so the invoice download and the ₹0 dash were checked on the existing TEST V14 shops. Razorpay Checkout was not opened, because that creates a payment order.
+- **Supervisor review:** **Approved (Iteration 1) — Phase 13 (v1.4 Client Part 1) Complete.** Verified `npx tsc --noEmit` and `npm run build` pass (0 errors) and audited all 6 touched files (`types.ts`, `billing.ts`, `razorpay.ts`, `nav.ts`, `App.tsx`, `BillingPage.tsx`). Clean, faithful implementation of the v1.4 billing contract: `/billing` added to sidebar & command palette; `key={companyId}` cleanly resets coupon state and active payment polls on shop switch; `SubscriptionCard`, `PlanCard` (owner-only coupon/pay, verbatim 400 errors, `quote.notice`, intra/inter GST split, 100%-off instant activation even when online payment is disabled), lazy `loadRazorpay()` script loader with retryable error cleanup, `/billing/verify` + 60s cancellable webhook polling fallback, and authenticated Invoice PDF download hidden on ₹0/comp orders all work cleanly. Ready to proceed to **Phase 14**.
+
+---
+
+### Phase 14 — v1.4 Client Part 2: Global Billing Banner, Read-Only Paywall Mode & `402` Recovery
 
 
+> **Prerequisite:** Phase 13 approved.
+> **Goal:** Surface subscription/trial status across the app via a non-intrusive top banner, enforce clean read-only UI whenever `company.billing.readOnly === true` (keeping all reads, prints, exports, `/billing`, and Company Settings profile save working), and recover gracefully from mid-session `402 SUBSCRIPTION_REQUIRED` responses.
+
+**Scope & Exact Tasks:**
+
+1. **Global `402 SUBSCRIPTION_REQUIRED` Event Bus (`src/api/http.ts`, `src/lib/billing-bus.ts`):**
+   - Extend `ApiError` in `src/api/http.ts` with optional `code?: string` parsed from `(body as { code?: unknown }).code`.
+   - When `api()` (or `apiSend` / `apiDownload` / `apiBlob`) receives HTTP `402` with `code === "SUBSCRIPTION_REQUIRED"`:
+     - Emit a `"subscription-required"` event on a tiny `src/lib/billing-bus.ts` listener bus (mirroring `src/lib/toast-bus.ts`), passing the server error message.
+     - Still throw `ApiError(402, ...)` so calling mutation error handlers stop cleanly.
+   - Subscribe once inside `OperationsShell` / `AuthGate` (so both `OperationsShell` and `PosShell` are covered!):
+     - On `"subscription-required"`: invalidate `["companies"]` and `["billing"]`, show a warning toast with the server message, and navigate to `/billing` (if not already on `/billing`). Deduplicate rapid bursts (e.g. ignore duplicate triggers within 2 seconds).
+
+2. **Global Billing Status Banner & Shop Switcher Indicator (`src/components/layout/shell.tsx`, `src/components/billing/BillingBanner.tsx`):**
+   - Create a compact, crisp `BillingBanner` component reading `company.billing` and `company.role` from `useShop()`:
+     - Hide completely when `billing.status === "active"` and `billing.daysRemaining > 15` and `!billing.readOnly`.
+     - **Trialing (`billing.status === "trialing"`):** calm amber/slate info strip — *"Free trial — {daysRemaining} {day/days} left (ends {date})"* + **Subscribe** link to `/billing` (owner) or **View billing** (non-owner).
+     - **Renewal reminder (`billing.status === "active" && billing.daysRemaining <= 15`):** amber strip — *"Subscription expires in {daysRemaining} {day/days} ({date})"* + **Renew now** link to `/billing`.
+     - **Grace period (`billing.inGracePeriod`):** warm amber strip — *"Subscription ended — grace period active. Renew now to avoid read-only mode."* + **Renew now** link.
+     - **Read-only (`billing.readOnly`):** distinct muted-red banner — *"Read-only mode — {status === 'none' ? 'this business has no active subscription' : 'your subscription has ended'}. Viewing, printing, and exports remain available."* + **Subscribe now** button to `/billing` (hidden only when already on `/billing` so it isn't redundant).
+   - Mount `<BillingBanner />` at the top of both **`OperationsShell`** (above `<Outlet />`, `no-print`) and **`PosShell`** (so cashiers on `/pos` also see trial/expiry/read-only state immediately!).
+   - In **`ShopSwitcher`** (`shell.tsx`), show a tiny muted pill (`Trial` / `Read-only`) next to shops that are `trialing` or `readOnly` so multi-shop owners can see status at a glance.
+   - *(Note: `New shop` button in `ShopSwitcher` MUST stay enabled even if the currently selected shop is read-only — `POST /companies` is not scoped to the expired shop!)*
+
+3. **Graceful Read-Only Mode Across Feature Pages (`const readOnly = company.billing.readOnly`):**
+   - Add a tiny helper hook or property (`const { company } = useShop(); const billingReadOnly = company.billing.readOnly;`) and disable write actions cleanly while keeping **100% of viewing, filtering, printing, and Excel/PDF exports enabled**:
+     - **POS (`src/features/sales/PosPage.tsx`):** combine `const readOnly = posted || company.billing.readOnly;` (keep **Print** / navigation working; disable Save draft, Save & post, Delete, and editing controls).
+     - **Sales (`src/features/sales/SalesPages.tsx`):** on `SaleInvoicesListPage` disable **New sale** link/button; on `SaleInvoiceDetailPage` keep **Print** enabled and disable **Add receipt**, **Create credit note**, **Edit**, **Post**, **Delete**; on `ReceiptsPage` disable **New receipt** / **Post** / **Delete**; on `CreditNotesPage` & `CreditNoteEditPage` disable create/save/post/delete while keeping Print enabled.
+     - **Purchases (`src/features/purchases/PurchasePages.tsx`):** on `PurchaseBillsListPage` & `PurchaseBillEditPage`, `PaymentsPage`, `DebitNotesPage` & `DebitNoteEditPage`, disable create/save/post/delete/add-payment while keeping view & Print enabled.
+     - **Opening Stock (`src/features/opening-stock/OpeningStockPages.tsx`):** disable create/save/post/delete while keeping view enabled.
+     - **Products (`src/features/products/ProductsPages.tsx`):** disable **New product**, **Save**, and active toggle while keeping search/view enabled.
+     - **Units (`src/features/units/UnitsPage.tsx`), Staff (`src/features/staff/StaffPage.tsx`), Customers & Suppliers (`src/features/parties/PartiesPages.tsx`):** disable create/edit/toggle mutations while keeping list/detail/ledger views enabled.
+     - **Company Settings (`src/features/settings/CompanySettingsPage.tsx`):**
+       - **KEEP Shop Profile form (`PATCH /companies/:id`) ENABLED** even when `billingReadOnly` is `true`! (The backend explicitly marks `PATCH /companies/:companyId` with `@BypassSubscription()` so owners can fix their GSTIN/address before generating a subscription GST invoice.)
+       - Disable **Business logo upload/remove** (`PUT`/`DELETE /logo`) and **Document Number Series prefix edits** (`PATCH /document-series/:docType`) when `billingReadOnly` is `true`.
+     - **Dashboard (`src/features/dashboard/DashboardPage.tsx`) & Reports (`src/features/reports/ReportsPage.tsx`) & Stock (`src/features/stock/StockExplorerPage.tsx`):**
+       - Keep **all** Dashboard cards, Stock Explorer, Reports tabs, Export Excel, and Export PDF 100% enabled! Only disable any quick-create CTA button on Dashboard (e.g. "New sale" / "New purchase") if present.
+
+**Verification before marking Phase 14 ready for review:**
+- `npx tsc --noEmit` and `npm run build` pass with 0 errors.
+- Live browser check covering:
+  1. Active/trialing shop: verify `<BillingBanner />` shows the exact trial / renewal state (or stays hidden on active shop with `> 15` days left), and all normal write buttons remain enabled.
+  2. Read-only (`expired` or `none`) shop:
+     - Red read-only banner appears on Dashboard, POS, and list pages with **Subscribe now** linking to `/billing`.
+     - Create / Save / Post / Delete buttons are disabled across Products, Sales, POS, Purchases, Opening Stock, Parties, Units, Staff, Logo, and Document Series.
+     - Viewing all lists/details, `/reports` + **Export Excel** + **Export PDF**, `/print/...`, `/billing`, and **Company Settings → Save profile** (`PATCH /companies/:id`) remain enabled and working.
+  3. Zero horizontal overflow at `1440px`, `1280px`, and `768px`.
+
+#### Phase 14 — v1.4 Client Part 2 (Iteration 1)
+- **Status:** Ready for Review
+- **Files touched:** `src/api/http.ts`, `src/lib/billing-bus.ts`, `src/features/auth/AuthGate.tsx`, `src/components/billing/BillingBanner.tsx`, `src/components/layout/shell.tsx`, `src/features/sales/PosPage.tsx`, `src/features/sales/SalesPages.tsx`, `src/features/purchases/PurchasePages.tsx`, `src/features/opening-stock/OpeningStockPages.tsx`, `src/features/products/ProductsPages.tsx`, `src/features/units/UnitsPage.tsx`, `src/features/staff/StaffPage.tsx`, `src/features/parties/PartiesPages.tsx`, `src/features/settings/CompanySettingsPage.tsx`, `src/features/dashboard/DashboardPage.tsx`
+- **What changed:** A `402` with `code: "SUBSCRIPTION_REQUIRED"` now emits the server message, then still throws. `AuthGate` listens once for both shells, invalidates `["companies"]` and `["billing"]`, shows a warning toast, and opens `/billing` unless that page is already open. Duplicate events within 2 seconds are ignored. `BillingBanner` sits above the outlet in OperationsShell and PosShell. The shop switcher shows `Trial` or `Read-only`, and New shop stays available. When `company.billing.readOnly` is true, create/save/post/delete and the other write controls are disabled, while lists, details, print, reports, exports, `/billing`, and Save shop stay available. POS keeps the Draft/Posted badge separate from the billing lock, and the POS shell is a column so the banner does not push the page past the viewport.
+- **Verification:** `npx tsc --noEmit` and `npm run build` passed (`dist/assets/index-KnOyUrsI.css`, `dist/assets/index-BG1HU7Tr.js`). On Demo Medical Store the banner read “Free trial — 12 days left (ends 04 Jan 2027)” with Subscribe to `/billing`, and the normal write actions stayed enabled, including dashboard New sale, POS Save draft, Add product, New sale, New bill, New entry, Add customer, Add pack unit, Add staff, Record receipt, Record payment, New credit note, logo, and the service-series switch. TEST V14 None Shop (active, 363 days left) hid the banner and kept New sale as a link. No shop was read-only at the start of this check, so TEST P14 ReadOnly (`73076ba3-f919-4c36-b591-2ee5aac14210`, GSTIN `27AAP14READ01Z1`, status `none`) was created through New shop and left in the account. On that shop the red banner read “Read-only mode — this business has no active subscription. Viewing, printing, and exports remain available.” with Subscribe now to `/billing` on Dashboard, POS, and the list pages, and the Subscribe now link was hidden on `/billing` itself. New sale became a non-link, POS showed `Draft · Unsaved` with Save draft, Save & post, and the date field disabled, Add product became a non-link, and the other listed write controls were disabled. Save shop still saved a phone change (`Shop profile saved`) and the phone was then cleared again. Reports Export Excel and Export PDF stayed enabled and downloaded `sales-2026-12-01-to-2026-12-23.xlsx` (7,672 bytes) and `sales-2026-12-01-to-2026-12-23.pdf` (`%PDF-`, 18,133 bytes). `/print/sale-invoices/...` stayed on the print route. A live `createProduct` returned 402 `SUBSCRIPTION_REQUIRED` with “This business has no subscription, so it is read-only. Subscribe to create or edit records.”, opened `/billing`, showed the toast, and left the product count at 0. The switcher showed Trial on trialing shops, no pill on the active TEST V14 shops, and Read-only on TEST P14 ReadOnly, with New shop still available. Horizontal overflow was 0 at 1440, 1280, and 768 on the dashboard, POS, products, and settings. After switching back, Company Settings showed Demo Medical Store 6660 and `27AADCD4821M1ZI`, and Demo invoice INV/2026-27/0019 printed with Back and Print. The session was left on Demo Medical Store. No Demo document was posted and checkout was not started.
+- **Blockers:** None. No shop was in renewal (`daysRemaining <= 15`) or grace, so those two banner states were not shown live. TEST P14 ReadOnly has no posted invoice, so the real print sheet was opened on Demo after returning to that shop.
+- **Supervisor review:** **Approved (Iteration 1) — Phase 14 (v1.4 Client Part 2) Complete.** Verified `npx tsc --noEmit` and `npm run build` pass (0 errors) and audited all 16 touched files (`http.ts`, `billing-bus.ts`, `AuthGate.tsx`, `BillingBanner.tsx`, `shell.tsx`, `DashboardPage.tsx`, `PosPage.tsx`, `SalesPages.tsx`, `PurchasePages.tsx`, `OpeningStockPages.tsx`, `ProductsPages.tsx`, `PartiesPages.tsx`, `UnitsPage.tsx`, `StaffPage.tsx`, `CompanySettingsPage.tsx`). Clean, thorough implementation: `402 SUBSCRIPTION_REQUIRED` emits on `billing-bus` across `api`/`apiBlob`/`apiDownload`, and `<SubscriptionRecovery />` inside `AuthGate` deduplicates bursts, invalidates `["companies"]` & `["billing"]`, toasts, and navigates to `/billing`; `<BillingBanner />` covers all 5 billing states across both `OperationsShell` and `PosShell` (with `PosShell` flex-column sizing so the banner never overflows `100vh`), plus `Trial`/`Read-only` pills in `ShopSwitcher` while keeping `New shop` enabled; every feature page disables writes cleanly when `company.billing.readOnly` is true while preserving reads, prints, report Excel/PDF exports, `/billing`, and `CompanySettingsPage` profile saves (`PATCH /companies/:id`). All v1.4 + v1.4.1 backend and client deliverables are signed off.
 
 

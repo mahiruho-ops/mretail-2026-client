@@ -35,7 +35,8 @@ import { DocNo, DueText, Money, SearchBox, StatusBadge, SupplyText } from "../wi
 const PAGE_DEFAULTS = { limit: 25, offset: 0 };
 
 export function SaleInvoicesListPage() {
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const filters = useUrlFilters();
   const search = filters.get("search");
   const debounced = useDebounced(search);
@@ -55,7 +56,7 @@ export function SaleInvoicesListPage() {
   });
   return (
     <>
-      <PageHeader title="Sale Invoices" actions={<Link to="/pos" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New sale</Link>} />
+      <PageHeader title="Sale Invoices" actions={billingReadOnly ? <span className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white opacity-50">New sale</span> : <Link to="/pos" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New sale</Link>} />
       <PageBody>
         <Card className="overflow-hidden">
           <div className="flex flex-wrap gap-2 border-b border-[#ECEBE5] bg-[#FAF9F6]/70 p-3.5">
@@ -78,7 +79,7 @@ export function SaleInvoicesListPage() {
               { key: "status", header: "Status", render: (row) => <StatusBadge status={row.status} /> },
               { key: "total", header: "Total", align: "right" as const, render: (row) => <Money value={row.grandTotal} /> },
               { key: "due", header: "Due", align: "right" as const, render: (row) => <DueText status={row.status} due={row.due} /> },
-              { key: "act", header: "", align: "right" as const, render: (row) => row.status === "draft" ? <Link to={`/sales/${row.id}/edit`} className="text-[12px] font-medium">Resume</Link> : <Link to={printHref("sale-invoices", row.id)} className="text-[12px] font-medium text-brand">Print</Link> },
+              { key: "act", header: "", align: "right" as const, render: (row) => row.status === "draft" ? (billingReadOnly ? <span className="text-[12px] text-ink-muted">Resume</span> : <Link to={`/sales/${row.id}/edit`} className="text-[12px] font-medium">Resume</Link>) : <Link to={printHref("sale-invoices", row.id)} className="text-[12px] font-medium text-brand">Print</Link> },
             ]}
             rows={query.data?.items ?? []}
             rowKey={(row) => row.id}
@@ -94,7 +95,8 @@ export function SaleInvoicesListPage() {
 
 export function SaleInvoiceDetailPage() {
   const { id = "" } = useParams();
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const [open, setOpen] = useState(false);
   const invoice = useQuery({ queryKey: ["sale", companyId, id], queryFn: () => getSaleInvoice(companyId, id) });
   const postedInvoice = invoice.data?.status === "posted";
@@ -123,8 +125,8 @@ export function SaleInvoiceDetailPage() {
         actions={
           <>
             <Link to={printHref("sale-invoices", id)} className="rounded-lg border border-[#D8D7D0] bg-white px-3 py-1.5 text-[12.5px] font-medium">Print</Link>
-            <Button onClick={() => setOpen(true)} disabled={dueLoading || due <= 0}>Record receipt</Button>
-            <Link to={`/credit-notes/new?invoiceId=${id}`} className="rounded-lg border border-[#D8D7D0] bg-white px-3 py-1.5 text-[12.5px] font-medium">Credit note</Link>
+            <Button onClick={() => setOpen(true)} disabled={billingReadOnly || dueLoading || due <= 0}>Record receipt</Button>
+            {billingReadOnly ? <span className="rounded-lg border border-[#D8D7D0] bg-white px-3 py-1.5 text-[12.5px] font-medium opacity-50">Credit note</span> : <Link to={`/credit-notes/new?invoiceId=${id}`} className="rounded-lg border border-[#D8D7D0] bg-white px-3 py-1.5 text-[12.5px] font-medium">Credit note</Link>}
           </>
         }
       />
@@ -180,7 +182,8 @@ export function SaleInvoiceDetailPage() {
 }
 
 export function ReceiptsPage() {
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const queryClient = useQueryClient();
   const filters = useUrlFilters();
   const status = filters.get("status");
@@ -194,7 +197,7 @@ export function ReceiptsPage() {
   const chosen = payable.find((row) => row.id === invoiceId);
   return (
     <>
-      <PageHeader title="Receipts" actions={<Button variant="primary" onClick={() => setOpen(true)}>Record receipt</Button>} />
+      <PageHeader title="Receipts" actions={<Button variant="primary" disabled={billingReadOnly} onClick={() => setOpen(true)}>Record receipt</Button>} />
       <PageBody>
         <Card className="overflow-hidden">
           <div className="border-b bg-[#FAF9F6]/70 p-3.5"><Select className="w-auto" value={status} onChange={(event) => filters.patch({ status: event.target.value, offset: 0 }, PAGE_DEFAULTS)}><option value="">All</option><option value="draft">Draft</option><option value="posted">Posted</option></Select></div>
@@ -241,13 +244,15 @@ function DraftActions({ id, onDone }: { id: string; kind: "receipt"; onDone: () 
   const { companyId } = useShop();
   const post = useMutation({ mutationFn: () => postReceipt(companyId, id), onSuccess: onDone, onError: (error) => pushToast("error", errorText(error)) });
   const remove = useMutation({ mutationFn: () => deleteReceipt(companyId, id), onSuccess: onDone, onError: (error) => pushToast("error", errorText(error)) });
-  return <div className="flex justify-end gap-1"><Button size="sm" onClick={() => post.mutate()}>Post</Button><Button size="sm" variant="danger" onClick={() => remove.mutate()}>Delete</Button></div>;
+  const billingReadOnly = useShop().company.billing.readOnly;
+  return <div className="flex justify-end gap-1"><Button size="sm" disabled={billingReadOnly} onClick={() => post.mutate()}>Post</Button><Button size="sm" variant="danger" disabled={billingReadOnly} onClick={() => remove.mutate()}>Delete</Button></div>;
 }
 
 type NoteLine = { saleLineId: string; name: string; maxQty: number; lineValue: number; mode: "return" | "cut"; qty: string; amount: string };
 
 export function CreditNotesPage() {
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const filters = useUrlFilters();
   const status = filters.get("status");
   const limit = filters.getNumber("limit", 25);
@@ -255,7 +260,7 @@ export function CreditNotesPage() {
   const query = useQuery({ queryKey: ["credit-notes", companyId, status, limit, offset], queryFn: () => listCreditNotes(companyId, { status: status || undefined, limit, offset }) });
   return (
     <>
-      <PageHeader title="Credit Notes" actions={<Link to="/credit-notes/new" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New credit note</Link>} />
+      <PageHeader title="Credit Notes" actions={billingReadOnly ? <span className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white opacity-50">New credit note</span> : <Link to="/credit-notes/new" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New credit note</Link>} />
       <PageBody>
         <Card className="overflow-hidden">
           <div className="border-b bg-[#FAF9F6]/70 p-3.5"><Select className="w-auto" value={status} onChange={(event) => filters.patch({ status: event.target.value, offset: 0 }, PAGE_DEFAULTS)}><option value="">All</option><option value="draft">Draft</option><option value="posted">Posted</option></Select></div>
@@ -267,7 +272,7 @@ export function CreditNotesPage() {
               { key: "customer", header: "Customer", render: (row) => row.customerName },
               { key: "total", header: "Total", align: "right" as const, render: (row) => <Money value={row.grandTotal} /> },
               { key: "status", header: "Status", render: (row) => <StatusBadge status={row.status} /> },
-              { key: "act", header: "", align: "right" as const, render: (row) => row.status === "posted" ? <Link to={printHref("credit-notes", row.id)} className="text-[12px] text-brand">Print</Link> : <Link className="text-[12px] font-medium" to={`/credit-notes/${row.id}`}>Resume</Link> },
+              { key: "act", header: "", align: "right" as const, render: (row) => row.status === "posted" ? <Link to={printHref("credit-notes", row.id)} className="text-[12px] text-brand">Print</Link> : billingReadOnly ? <span className="text-[12px] text-ink-muted">Resume</span> : <Link className="text-[12px] font-medium" to={`/credit-notes/${row.id}`}>Resume</Link> },
             ]}
             rows={query.data?.items ?? []}
             rowKey={(row) => row.id}
@@ -386,7 +391,8 @@ function CreditNoteForm({
 }) {
   const isNew = !note;
   const navigate = useNavigate();
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const queryClient = useQueryClient();
   const [docDate, setDocDate] = useState(note?.docDate ?? todayISO());
   const [text, setText] = useState(note?.note ?? "");
@@ -435,9 +441,9 @@ function CreditNoteForm({
         meta={note ? <StatusBadge status={note.status} /> : null}
         actions={
           <>
-            {!isNew ? <Button variant="danger" onClick={() => remove.mutate()}>Delete</Button> : null}
-            <Button disabled={save.isPending} onClick={() => save.mutate()}>Save draft</Button>
-            {!isNew ? <Button variant="primary" disabled={post.isPending} onClick={() => post.mutate()}>Post</Button> : null}
+            {!isNew ? <Button variant="danger" disabled={billingReadOnly} onClick={() => remove.mutate()}>Delete</Button> : null}
+            <Button disabled={billingReadOnly || save.isPending} onClick={() => save.mutate()}>Save draft</Button>
+            {!isNew ? <Button variant="primary" disabled={billingReadOnly || post.isPending} onClick={() => post.mutate()}>Post</Button> : null}
           </>
         }
       />
@@ -445,8 +451,8 @@ function CreditNoteForm({
         <ErrorBanner message={error} />
         {isNew ? <InvoicePicker invoices={invoices} capped={capped} value={invoiceId} onChange={onInvoiceChange} /> : <p className="text-[13px]">Against {note.saleInvoiceDocNo} · {note.customerName}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Date"><Input type="date" value={docDate} onChange={(event) => setDocDate(event.target.value)} /></Field>
-          <Field label="Note"><Input value={text} onChange={(event) => setText(event.target.value)} /></Field>
+          <Field label="Date"><Input type="date" disabled={billingReadOnly} value={docDate} onChange={(event) => setDocDate(event.target.value)} /></Field>
+          <Field label="Note"><Input disabled={billingReadOnly} value={text} onChange={(event) => setText(event.target.value)} /></Field>
         </div>
         <Card className="divide-y divide-[#F0EFE9]">
           {lines.map((line) => (
@@ -455,13 +461,13 @@ function CreditNoteForm({
                 <div className="font-medium">{line.name}</div>
                 <div className="text-[12px] text-ink-muted">Sold qty {formatQty(line.maxQty)} · line value {formatINR(line.lineValue)}</div>
               </div>
-              <Select value={line.mode} onChange={(event) => setLines((rows) => rows.map((row) => row.saleLineId === line.saleLineId ? { ...row, mode: event.target.value as NoteLine["mode"] } : row))}>
+              <Select disabled={billingReadOnly} value={line.mode} onChange={(event) => setLines((rows) => rows.map((row) => row.saleLineId === line.saleLineId ? { ...row, mode: event.target.value as NoteLine["mode"] } : row))}>
                 <option value="return">Goods return</option>
                 <option value="cut">Price / tax cut</option>
               </Select>
               {line.mode === "return"
-                ? <Input value={line.qty} onChange={(event) => setLines((rows) => rows.map((row) => row.saleLineId === line.saleLineId ? { ...row, qty: event.target.value } : row))} placeholder="Qty" />
-                : <Input value={line.amount} onChange={(event) => setLines((rows) => rows.map((row) => row.saleLineId === line.saleLineId ? { ...row, amount: event.target.value } : row))} placeholder="Amount" />}
+                ? <Input disabled={billingReadOnly} value={line.qty} onChange={(event) => setLines((rows) => rows.map((row) => row.saleLineId === line.saleLineId ? { ...row, qty: event.target.value } : row))} placeholder="Qty" />
+                : <Input disabled={billingReadOnly} value={line.amount} onChange={(event) => setLines((rows) => rows.map((row) => row.saleLineId === line.saleLineId ? { ...row, amount: event.target.value } : row))} placeholder="Amount" />}
             </div>
           ))}
         </Card>

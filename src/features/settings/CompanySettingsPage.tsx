@@ -83,7 +83,7 @@ export function CompanySettingsPage() {
             <CompanyFields form={form} onChange={setForm} />
             {company.role === "owner" ? (
               <div className="border-t border-border pt-4">
-                <Switch checked={company.separateServiceSeries} disabled={seriesToggle.isPending} label="Use separate invoice series for services" onChange={(value) => seriesToggle.mutate(value)} />
+                <Switch checked={company.separateServiceSeries} disabled={company.billing.readOnly || seriesToggle.isPending} label="Use separate invoice series for services" onChange={(value) => seriesToggle.mutate(value)} />
                 <p className="mt-1 max-w-xl text-[12px] text-ink-muted">When on, service bills use the Service invoice series and physical goods + services cannot be mixed on the same invoice.</p>
                 <div className="mt-2"><ErrorBanner message={seriesError} /></div>
               </div>
@@ -98,6 +98,7 @@ export function CompanySettingsPage() {
 }
 
 function LogoCard({ companyId, hasLogo, logoUpdatedAt }: { companyId: string; hasLogo: boolean; logoUpdatedAt: string | null }) {
+  const billingReadOnly = useShop().company.billing.readOnly;
   const queryClient = useQueryClient();
   const logoUrl = useCompanyLogoUrl(companyId, hasLogo, logoUpdatedAt);
   const [error, setError] = useState<string | null>(null);
@@ -149,11 +150,11 @@ function LogoCard({ companyId, hasLogo, logoUpdatedAt }: { companyId: string; ha
           {logoUrl ? <img src={logoUrl} alt="Business logo" className="max-h-14 max-w-[160px] object-contain" /> : <span className="text-[12px] text-ink-muted">No logo</span>}
         </div>
         <div className="flex flex-wrap gap-2">
-          <label className="inline-flex cursor-pointer items-center rounded-lg border border-[#D8D7D0] bg-white px-3 py-1.5 text-[13px] font-medium">
+          <label className={`inline-flex items-center rounded-lg border border-[#D8D7D0] bg-white px-3 py-1.5 text-[13px] font-medium ${billingReadOnly || upload.isPending ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}>
             {upload.isPending ? "Uploading…" : "Choose logo"}
-            <input id="company-logo" className="sr-only" type="file" accept="image/png,image/jpeg" disabled={upload.isPending} onChange={onFile} />
+            <input id="company-logo" className="sr-only" type="file" accept="image/png,image/jpeg" disabled={billingReadOnly || upload.isPending} onChange={onFile} />
           </label>
-          {hasLogo ? <Button disabled={remove.isPending} onClick={() => remove.mutate()}>{remove.isPending ? "Removing…" : "Remove logo"}</Button> : null}
+          {hasLogo ? <Button disabled={billingReadOnly || remove.isPending} onClick={() => remove.mutate()}>{remove.isPending ? "Removing…" : "Remove logo"}</Button> : null}
         </div>
       </div>
       <div className="mt-3"><ErrorBanner message={error} /></div>
@@ -190,6 +191,7 @@ function SeriesCard({ companyId, fy, setFy, separateServiceSeries }: { companyId
 }
 
 function SeriesRow({ companyId, fy, item, separateServiceSeries }: { companyId: string; fy: string; item: DocumentSeries; separateServiceSeries: boolean }) {
+  const billingReadOnly = useShop().company.billing.readOnly;
   const queryClient = useQueryClient();
   const [prefix, setPrefix] = useState(item.prefix);
   const [error, setError] = useState<string | null>(null);
@@ -216,13 +218,13 @@ function SeriesRow({ companyId, fy, item, separateServiceSeries }: { companyId: 
         <Input
           className="font-mono-code uppercase"
           maxLength={3}
-          disabled={!item.editable}
+          disabled={billingReadOnly || !item.editable}
           value={prefix}
           onChange={(event) => setPrefix(event.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 3))}
         />
       </Field>
       <div className="font-mono-code text-[12.5px] text-ink-secondary">Next {preview}</div>
-      <Button size="sm" disabled={!item.editable || prefix.trim().toUpperCase() === item.prefix || save.isPending} onClick={() => setConfirm(true)}>
+      <Button size="sm" disabled={billingReadOnly || !item.editable || prefix.trim().toUpperCase() === item.prefix || save.isPending} onClick={() => setConfirm(true)}>
         Save prefix
       </Button>
       {error ? <div className="md:col-span-4"><ErrorBanner message={error} /></div> : null}

@@ -10,7 +10,8 @@ import { pushToast } from "../../lib/toast-bus";
 import { Mono, StatusBadge } from "../widgets";
 
 export function UnitsPage() {
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const queryClient = useQueryClient();
   const units = useQuery({ queryKey: ["units", companyId], queryFn: () => listUnits(companyId) });
   const [drawer, setDrawer] = useState<"create" | Unit | null>(null);
@@ -26,7 +27,7 @@ export function UnitsPage() {
       header: "",
       align: "right",
       render: (unit) => (
-        <Button size="sm" onClick={() => setDrawer(unit)}>
+        <Button size="sm" disabled={billingReadOnly} onClick={() => setDrawer(unit)}>
           Edit
         </Button>
       ),
@@ -35,7 +36,7 @@ export function UnitsPage() {
 
   return (
     <>
-      <PageHeader title="Units" actions={<Button variant="primary" onClick={() => setDrawer("create")}>Add pack unit</Button>} />
+      <PageHeader title="Units" actions={<Button variant="primary" disabled={billingReadOnly} onClick={() => setDrawer("create")}>Add pack unit</Button>} />
       <PageBody>
         <Card className="overflow-hidden">
           <DataTable columns={columns} rows={grouped(units.data ?? [])} rowKey={(unit) => unit.id} loading={units.isLoading} empty={<div>No units yet</div>} />
@@ -80,7 +81,8 @@ function UnitDrawer({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const editing = mode && mode !== "create" ? mode : null;
   const [name, setName] = useState(editing?.name ?? "");
   const [code, setCode] = useState(editing?.code ?? "");
@@ -139,7 +141,7 @@ function UnitDrawer({
             Active
           </label>
         ) : null}
-        <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate()}>{editing ? "Save unit" : "Create unit"}</Button>
+        <Button variant="primary" disabled={billingReadOnly || save.isPending} onClick={() => save.mutate()}>{editing ? "Save unit" : "Create unit"}</Button>
       </div>
     </SlideOverDrawer>
   );

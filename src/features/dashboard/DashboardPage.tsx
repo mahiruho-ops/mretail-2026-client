@@ -37,7 +37,7 @@ export function DashboardPage() {
         actions={
           <>
             <SegmentedControl value={period} onChange={setPeriod} options={[{ value: "today", label: "Today" }, { value: "7d", label: "7 Days" }, { value: "month", label: "This month" }]} />
-            <Link to="/pos" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New sale</Link>
+            {company.billing.readOnly ? <span className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white opacity-50">New sale</span> : <Link to="/pos" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New sale</Link>}
           </>
         }
       />
@@ -99,7 +99,7 @@ export function DashboardPage() {
                   <div key={row.customerId} className="flex items-center justify-between gap-2 text-[13px]">
                     <Link to={`/customers/${row.customerId}`} className="min-w-0 truncate hover:underline">{row.name}</Link>
                     <span className="tabular-nums">{formatINR(row.balance)}</span>
-                    {row.balance > 0 ? <Button size="sm" onClick={() => setReceive({ customerId: row.customerId, name: row.name })}>Receive</Button> : null}
+                    {row.balance > 0 ? <Button size="sm" disabled={company.billing.readOnly} onClick={() => setReceive({ customerId: row.customerId, name: row.name })}>Receive</Button> : null}
                   </div>
                 ))}
                 {(balances.data?.items.length ?? 0) === 0 ? <div className="text-[12.5px] text-ink-muted">No open balances</div> : null}

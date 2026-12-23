@@ -55,7 +55,8 @@ async function balancesForIds(kind: "customer" | "supplier", companyId: string, 
 const PARTY_DEFAULTS = { active: "true", limit: 25, offset: 0 };
 
 function PartyList({ kind }: { kind: "customer" | "supplier" }) {
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const queryClient = useQueryClient();
   const filters = useUrlFilters();
   const search = filters.get("search");
@@ -92,12 +93,12 @@ function PartyList({ kind }: { kind: "customer" | "supplier" }) {
     { key: "state", header: "State", render: (row) => row.stateName || "—" },
     { key: "balance", header: "Balance", align: "right", render: (row) => (row.id in balanceOf ? <Money value={balanceOf[row.id] ?? 0} /> : "—") },
     { key: "status", header: "Status", render: (row) => <StatusBadge status={row.isActive ? "active" : "inactive"} /> },
-    { key: "actions", header: "", align: "right", render: (row) => <Button size="sm" onClick={() => setDrawer(row)}>Edit</Button> },
+    { key: "actions", header: "", align: "right", render: (row) => <Button size="sm" disabled={billingReadOnly} onClick={() => setDrawer(row)}>Edit</Button> },
   ];
 
   return (
     <>
-      <PageHeader title={kind === "customer" ? "Customers & Balances" : "Suppliers & Balances"} actions={<Button variant="primary" onClick={() => setDrawer("create")}>Add {kind}</Button>} />
+      <PageHeader title={kind === "customer" ? "Customers & Balances" : "Suppliers & Balances"} actions={<Button variant="primary" disabled={billingReadOnly} onClick={() => setDrawer("create")}>Add {kind}</Button>} />
       <PageBody>
         <Card className="overflow-hidden">
           <div className="flex flex-wrap gap-2.5 border-b border-[#ECEBE5] bg-[#FAF9F6]/70 p-3.5">
@@ -129,7 +130,8 @@ function PartyList({ kind }: { kind: "customer" | "supplier" }) {
 }
 
 function PartyDrawer({ kind, open, party, onClose, onSaved }: { kind: "customer" | "supplier"; open: boolean; party: Party | null; onClose: () => void; onSaved: () => Promise<void> }) {
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const cash = party?.isCash === true;
   const [name, setName] = useState(party?.name ?? "");
   const [phone, setPhone] = useState(party?.phone ?? "");
@@ -205,7 +207,7 @@ function PartyDrawer({ kind, open, party, onClose, onSaved }: { kind: "customer"
             {party ? <Switch checked={active} onChange={setActive} label="Active" /> : null}
           </>
         ) : null}
-        <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate()}>Save</Button>
+        <Button variant="primary" disabled={billingReadOnly || save.isPending} onClick={() => save.mutate()}>Save</Button>
       </div>
     </SlideOverDrawer>
   );
@@ -213,13 +215,14 @@ function PartyDrawer({ kind, open, party, onClose, onSaved }: { kind: "customer"
 
 export function CustomerDetailPage() {
   const { id = "" } = useParams();
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const [receiptFor, setReceiptFor] = useState<{ id: string; due: number; label: string } | null>(null);
   const party = useQuery({ queryKey: ["customer", companyId, id], queryFn: () => getCustomer(companyId, id) });
   const ledger = useQuery({ queryKey: ["customer-ledger", companyId, id], queryFn: () => getCustomerBalance(companyId, id, { asOfDate: todayISO() }) });
   return (
     <>
-      <PageHeader title={party.data?.name ?? "Customer"} backTo="/customers" actions={<Button variant="primary" onClick={() => { const sale = ledger.data?.sales.find((row) => row.due > 0); if (sale) setReceiptFor({ id: sale.id, due: sale.due, label: sale.docNo }); }} disabled={!ledger.data?.sales.some((sale) => sale.due > 0)}>Record receipt</Button>} />
+      <PageHeader title={party.data?.name ?? "Customer"} backTo="/customers" actions={<Button variant="primary" onClick={() => { const sale = ledger.data?.sales.find((row) => row.due > 0); if (sale) setReceiptFor({ id: sale.id, due: sale.due, label: sale.docNo }); }} disabled={billingReadOnly || !ledger.data?.sales.some((sale) => sale.due > 0)}>Record receipt</Button>} />
       <PageBody>
         <LedgerSummary balance={ledger.data?.balance} credit={ledger.data?.unappliedCredit} extra={party.data?.isCash ? "Walk-in cash customer" : party.data?.gstin} />
         <Card className="overflow-hidden">
@@ -233,7 +236,7 @@ export function CustomerDetailPage() {
               { key: "credits", header: "Credit notes", align: "right" as const, render: (row) => <Money value={row.creditNoteTotal} /> },
               { key: "applied", header: "Applied", align: "right" as const, render: (row) => <Money value={row.creditApplied} /> },
               { key: "due", header: "Due", align: "right" as const, render: (row) => <Money value={row.due} /> },
-              { key: "act", header: "", align: "right" as const, render: (row) => row.due > 0 ? <Button size="sm" onClick={() => setReceiptFor({ id: row.id, due: row.due, label: row.docNo })}>Receive</Button> : null },
+              { key: "act", header: "", align: "right" as const, render: (row) => row.due > 0 ? <Button size="sm" disabled={billingReadOnly} onClick={() => setReceiptFor({ id: row.id, due: row.due, label: row.docNo })}>Receive</Button> : null },
             ]}
             rows={ledger.data?.sales ?? []}
             rowKey={(row) => row.id}
@@ -252,13 +255,14 @@ export function CustomerDetailPage() {
 
 export function SupplierDetailPage() {
   const { id = "" } = useParams();
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const [payFor, setPayFor] = useState<{ id: string; due: number; label: string } | null>(null);
   const ledger = useQuery({ queryKey: ["supplier-ledger", companyId, id], queryFn: () => getSupplierBalance(companyId, id) });
   const party = useQuery({ queryKey: ["supplier", companyId, id], queryFn: () => getSupplier(companyId, id) });
   return (
     <>
-      <PageHeader title={party.data?.name ?? "Supplier"} backTo="/suppliers" actions={<Button variant="primary" disabled={!ledger.data?.bills.some((bill) => bill.due > 0)} onClick={() => { const bill = ledger.data?.bills.find((row) => row.due > 0); if (bill) setPayFor({ id: bill.id, due: bill.due, label: bill.docNo }); }}>Record payment</Button>} />
+      <PageHeader title={party.data?.name ?? "Supplier"} backTo="/suppliers" actions={<Button variant="primary" disabled={billingReadOnly || !ledger.data?.bills.some((bill) => bill.due > 0)} onClick={() => { const bill = ledger.data?.bills.find((row) => row.due > 0); if (bill) setPayFor({ id: bill.id, due: bill.due, label: bill.docNo }); }}>Record payment</Button>} />
       <PageBody>
         {ledger.isError ? <ErrorBanner message={errorText(ledger.error)} /> : null}
         <LedgerSummary balance={ledger.data?.balance} credit={ledger.data?.unappliedCredit} extra={party.data?.gstin} />
@@ -273,7 +277,7 @@ export function SupplierDetailPage() {
               { key: "debits", header: "Debit notes", align: "right" as const, render: (row) => <Money value={row.debitNoteTotal} /> },
               { key: "applied", header: "Applied", align: "right" as const, render: (row) => <Money value={row.creditApplied} /> },
               { key: "due", header: "Due", align: "right" as const, render: (row) => <Money value={row.due} /> },
-              { key: "act", header: "", align: "right" as const, render: (row) => row.due > 0 ? <Button size="sm" onClick={() => setPayFor({ id: row.id, due: row.due, label: row.docNo })}>Pay</Button> : null },
+              { key: "act", header: "", align: "right" as const, render: (row) => row.due > 0 ? <Button size="sm" disabled={billingReadOnly} onClick={() => setPayFor({ id: row.id, due: row.due, label: row.docNo })}>Pay</Button> : null },
             ]}
             rows={ledger.data?.bills ?? []}
             rowKey={(row) => row.id}

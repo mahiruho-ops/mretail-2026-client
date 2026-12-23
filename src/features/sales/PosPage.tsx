@@ -183,7 +183,8 @@ export function SalesPosPage() {
   const overpaid = Boolean(customer && !customer.isCash) && receiptTotal + creditValue - preview.grandTotal > 0.02;
   const creditOver = creditValue - creditCap > 0.001;
   const staffInactive = Boolean(staffId && staff.data && !staff.data.items.some((member) => member.id === staffId));
-  const readOnly = invoice.data?.status === "posted" || Boolean(posted);
+  const postedView = invoice.data?.status === "posted" || Boolean(posted);
+  const readOnly = postedView || company.billing.readOnly;
   const hasPhysical = lines.some((line) => line.product.type === "physical");
   const hasService = lines.some((line) => line.product.type === "service");
   const mixedBlocked = company.separateServiceSeries && hasPhysical && hasService;
@@ -397,7 +398,7 @@ export function SalesPosPage() {
   }, [preview.grandTotal, creditValue, receiptTotal, receipts, readOnly]);
 
   return (
-    <div className="flex h-screen flex-col">
+    <div className="flex h-full flex-col">
       <header className="flex h-[52px] items-center justify-between gap-3 border-b border-border bg-white px-4">
         <div className="flex min-w-0 items-center gap-3">
           <button type="button" className="text-[13px] text-ink-secondary hover:text-ink" onClick={() => (canGoBack() ? navigate(-1) : navigate("/sales"))}>← Exit POS</button>
@@ -405,7 +406,7 @@ export function SalesPosPage() {
           <span className="hidden font-mono-code text-[11px] text-ink-muted sm:inline">{company.gstin} · {company.stateCode}</span>
         </div>
         <div className="flex items-center gap-2">
-          <Badge tone={readOnly ? "posted" : id ? "draft" : "neutral"}>{readOnly ? `Posted · ${posted?.docNo ?? invoice.data?.docNo ?? ""}` : id ? "Draft saved" : "Draft · Unsaved"}</Badge>
+          <Badge tone={postedView ? "posted" : id ? "draft" : "neutral"}>{postedView ? `Posted · ${posted?.docNo ?? invoice.data?.docNo ?? ""}` : id ? "Draft saved" : "Draft · Unsaved"}</Badge>
           {seriesBadge ? <Badge tone="info">{seriesBadge}</Badge> : null}
           <Input type="date" className="w-auto" disabled={readOnly} value={docDate} onChange={(event) => setDocDate(event.target.value)} />
           <span className="hidden text-[11.5px] text-ink-muted xl:inline">F2 Search · F8 Exact cash · Ctrl+Enter Post</span>

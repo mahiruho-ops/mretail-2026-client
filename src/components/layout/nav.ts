@@ -7,6 +7,7 @@ import {
   FileText,
   BarChart3,
   LayoutDashboard,
+  ReceiptText,
   Package,
   Scale,
   Settings,
@@ -66,6 +67,7 @@ export const NAV: NavGroup[] = [
     items: [
       { to: "/staff", label: "Staff", icon: Users },
       { to: "/units", label: "Units", icon: BookOpen },
+      { to: "/billing", label: "Billing", icon: ReceiptText },
       { to: "/settings", label: "Company Settings", icon: Settings },
     ],
   },

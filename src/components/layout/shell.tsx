@@ -6,6 +6,7 @@ import { getMe } from "../../api/auth";
 import { createCompany } from "../../api/companies";
 import { errorText } from "../../api/http";
 import { CompanyFields, companyPayload, emptyCompanyForm, type CompanyFormState } from "../forms/CompanyFields";
+import { BillingBanner } from "../billing/BillingBanner";
 import { Button, ErrorBanner, Modal } from "../ui/ui";
 import { financialYear, todayISO } from "../../lib/format";
 import { useShop } from "../../lib/shop-context";
@@ -76,6 +77,7 @@ export function OperationsShell() {
           </div>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col">
+          <BillingBanner />
           <Outlet />
         </div>
       </div>
@@ -180,7 +182,10 @@ function ShopSwitcher({ onNewShop }: { onNewShop: () => void }) {
                 setOpen(false);
               }}
             >
-              <div className="truncate font-medium">{item.legalName}</div>
+              <div className="flex items-center gap-1.5">
+                <div className="min-w-0 truncate font-medium">{item.legalName}</div>
+                {item.billing.readOnly ? <span className="shrink-0 rounded-full bg-[#F1F1EC] px-1.5 py-0.5 text-[10px] text-[#575B56]">Read-only</span> : item.billing.status === "trialing" ? <span className="shrink-0 rounded-full bg-[#F1F1EC] px-1.5 py-0.5 text-[10px] text-[#575B56]">Trial</span> : null}
+              </div>
               <div className="truncate font-mono-code text-[11px] text-ink-muted">{item.gstin}</div>
             </button>
           ))}
@@ -330,8 +335,11 @@ export function PageBody({ children }: { children: ReactNode }) {
 
 export function PosShell() {
   return (
-    <div className="min-h-screen bg-canvas">
-      <Outlet />
+    <div className="flex h-screen flex-col bg-canvas">
+      <BillingBanner />
+      <div className="min-h-0 flex-1">
+        <Outlet />
+      </div>
     </div>
   );
 }
