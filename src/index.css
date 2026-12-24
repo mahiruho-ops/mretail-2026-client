@@ -1,23 +1,24 @@
 @import "tailwindcss";
 
 :root {
-  --canvas: #f7f7f4;
-  --sidebar: #f1f1ec;
+  --canvas: #f5f7f9;
+  --sidebar: #e8eff3;
   --surface: #ffffff;
-  --surface-subtle: #faf9f6;
-  --border: #e5e4de;
-  --border-strong: #d4d3cb;
-  --ink: #161816;
-  --ink-secondary: #535753;
-  --ink-muted: #828681;
-  --brand: #0f4c3a;
-  --brand-hover: #0b3a2c;
-  --brand-tint: #ecf5f1;
-  --brand-border: #c3dfd3;
+  --surface-subtle: #f0f4f7;
+  --border: #d9e1e7;
+  --border-strong: #b9c7d1;
+  --control-border: #778797;
+  --ink: #182530;
+  --ink-secondary: #435363;
+  --ink-muted: #586878;
+  --brand: #14577d;
+  --brand-hover: #0e425f;
+  --brand-tint: #e4f1f8;
+  --brand-border: #a4c9de;
   --posted: #136f48;
   --posted-bg: #eaf6f0;
   --posted-border: #c3dfd3;
-  --draft: #9a5b13;
+  --draft: #824b0e;
   --draft-bg: #fef5e7;
   --draft-border: #f0d3a8;
   --danger: #b42318;
@@ -26,9 +27,11 @@
   --info: #2e4a7d;
   --info-bg: #eef2f9;
   --info-border: #d4dfee;
-  --neutral: #575b56;
-  --neutral-bg: #f1f1ec;
-  --neutral-border: #e2e1db;
+  --neutral: #435363;
+  --neutral-bg: #f0f4f7;
+  --neutral-border: #d9e1e7;
+  --chart-sales: #123955;
+  --chart-receipts: #778fa1;
 }
 
 @theme inline {
@@ -38,6 +41,7 @@
   --color-surface-subtle: var(--surface-subtle);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
+  --color-control-border: var(--control-border);
   --color-ink: var(--ink);
   --color-ink-secondary: var(--ink-secondary);
   --color-ink-muted: var(--ink-muted);
@@ -45,6 +49,23 @@
   --color-brand-hover: var(--brand-hover);
   --color-brand-tint: var(--brand-tint);
   --color-brand-border: var(--brand-border);
+  --color-posted: var(--posted);
+  --color-posted-bg: var(--posted-bg);
+  --color-posted-border: var(--posted-border);
+  --color-draft: var(--draft);
+  --color-draft-bg: var(--draft-bg);
+  --color-draft-border: var(--draft-border);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-border: var(--danger-border);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+  --color-info-border: var(--info-border);
+  --color-neutral: var(--neutral);
+  --color-neutral-bg: var(--neutral-bg);
+  --color-neutral-border: var(--neutral-border);
+  --color-chart-sales: var(--chart-sales);
+  --color-chart-receipts: var(--chart-receipts);
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -79,7 +100,7 @@ body {
 .ledger-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  box-shadow: 0 1px 2px rgba(22, 24, 22, 0.03);
+  box-shadow: 0 1px 2px rgba(24, 37, 48, 0.03);
 }
 
 ::-webkit-scrollbar {
@@ -88,38 +109,42 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d6d5ce;
+  background: var(--border-strong);
   border-radius: 9999px;
 }
 
 .field-input {
-  background: #fff;
-  border: 1px solid #d9d8d1;
-  color: #161816;
-  transition: border-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+  background: var(--surface);
+  border: 1px solid var(--control-border);
+  color: var(--ink);
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.field-input::placeholder {
+  color: var(--ink-muted);
 }
 
 .field-input:hover:not(:disabled):not([readonly]) {
-  border-color: #b9b8af;
+  border-color: var(--ink-secondary);
 }
 
 .field-input:focus {
-  outline: none;
-  border-color: #0f4c3a;
-  box-shadow: 0 0 0 3px rgba(15, 76, 58, 0.11);
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-color: var(--brand);
 }
 
 .field-input:disabled,
 .field-input[readonly] {
-  background: #f4f4f0;
-  color: #6b6f6a;
-  border-color: #e5e4de;
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  border-color: var(--border-strong);
   cursor: not-allowed;
 }
 
 .seg-track {
-  background: #efefe9;
-  border: 1px solid #e3e2dc;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
   padding: 2px;
 }
 
@@ -128,9 +153,24 @@ body {
 }
 
 .seg-btn.active {
-  background: #fff;
-  color: #161816;
-  box-shadow: 0 1px 2px rgba(22, 24, 22, 0.08);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--brand);
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.focus-inset:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+.field-input:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 
 input.no-spin::-webkit-outer-spin-button,

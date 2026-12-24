@@ -115,8 +115,8 @@ export function ProductsListPage() {
             <div className="tabular-nums">{formatQty(row.qtyOnHand)}</div>
             <div className="text-[11.5px] text-ink-muted">
               Sellable {formatQty(row.sellableQty ?? 0)}
-              {row.hasExpiredLot ? <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-[#B42318]" title="Expired lot" /> : null}
-              {row.hasExpiringSoonLot ? <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-[#D97706]" title="Expiring soon" /> : null}
+              {row.hasExpiredLot ? <span className="ml-1 inline-block h-1.5 w-1.5 rounded-[1px] bg-danger" title="Expired lot" aria-label="Expired lot" /> : null}
+              {row.hasExpiringSoonLot ? <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-draft" title="Expiring soon" aria-label="Expiring soon" /> : null}
             </div>
           </div>
         ),
@@ -129,7 +129,7 @@ export function ProductsListPage() {
       render: (row) => (
         <div className="flex justify-end gap-1.5">
           {row.type === "physical" ? <Button size="sm" onClick={() => setLotsFor(row)}>Lots</Button> : null}
-          <Link to={`/products/${row.id}`} className="inline-flex items-center rounded-lg border border-[#D8D7D0] bg-white px-2.5 py-1 text-[12px] font-medium">Edit</Link>
+          <Link to={`/products/${row.id}`} className="inline-flex items-center rounded-lg border border-control-border bg-white px-2.5 py-1 text-[12px] font-medium">Edit</Link>
           <ProductActiveButton product={row} />
         </div>
       ),
@@ -140,17 +140,17 @@ export function ProductsListPage() {
     <>
       <PageHeader
         title="Products"
-        meta={<span className="rounded-full bg-[#ECEBE5] px-2 py-0.5 font-mono-code text-[11.5px] text-[#575B56]">{query.data?.total ?? 0}</span>}
-        actions={billingReadOnly ? <span className="inline-flex items-center rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white opacity-50">Add product</span> : <Link to="/products/new" className="inline-flex items-center rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white hover:bg-brand-hover">Add product</Link>}
+        meta={<span className="rounded-full bg-surface-subtle px-2 py-0.5 font-mono-code text-[11.5px] text-ink-secondary">{query.data?.total ?? 0}</span>}
+        actions={billingReadOnly ? <span className="inline-flex items-center rounded-lg border border-border bg-surface-subtle px-3.5 py-1.5 text-[12.5px] font-medium text-ink-secondary">Add product</span> : <Link to="/products/new" className="inline-flex items-center rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white hover:bg-brand-hover">Add product</Link>}
       />
       <PageBody>
         <Card className="overflow-hidden">
-          <div className="flex flex-wrap items-center gap-1.5 border-b border-[#ECEBE5] px-3.5 py-3">
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-3.5 py-3">
             {quickTabs.map((item) => (
               <button
                 key={item.id}
                 type="button"
-                className={`rounded-lg px-3 py-1.5 text-[12.5px] font-medium ${tab === item.id ? "bg-[#161816] text-white" : "border border-[#E2E1DB] bg-white text-[#535753] hover:text-[#161816]"}`}
+                className={`rounded-lg px-3 py-1.5 text-[12.5px] font-medium ${tab === item.id ? "bg-white text-ink shadow-[inset_0_-2px_0_var(--brand)]" : "border border-control-border bg-white text-ink-secondary hover:bg-surface-subtle hover:text-ink"}`}
                 onClick={() => {
                   filters.patch(
                     {
@@ -166,7 +166,7 @@ export function ProductsListPage() {
               </button>
             ))}
           </div>
-          <div className="flex flex-wrap items-center gap-2.5 border-b border-[#ECEBE5] bg-[#FAF9F6]/70 p-3.5">
+          <div className="flex flex-wrap items-center gap-2.5 border-b border-border bg-surface-subtle p-3.5">
             <SearchBox value={search} onChange={(value) => filters.patch({ search: value, offset: 0 }, PRODUCT_DEFAULTS)} placeholder="Search name, SKU, or HSN / SAC" />
             <Select className="w-auto" value={type} onChange={(event) => filters.patch({ type: event.target.value, tab: "all", offset: 0 }, PRODUCT_DEFAULTS)}>
               <option value="">Type: All</option>
@@ -198,7 +198,7 @@ export function ProductsListPage() {
             loading={query.isLoading}
             empty={filtersOn ? <EmptyState title="No matching products" body="Clear a filter to see the catalog again." action={<Button onClick={resetFilters}>Clear all filters</Button>} /> : <EmptyState title="No products yet" body="Add a physical good or a service." action={billingReadOnly ? <span className="text-[13px] text-ink-muted">Add product</span> : <Link to="/products/new" className="text-[13px] font-medium text-brand">Add product</Link>} />}
           />
-          {query.data && "capped" in query.data && query.data.capped ? <p className="border-t border-[#ECEBE5] px-4 py-2 text-[12px] text-[#757973]">Expiring matches are taken from the first 100 physical products. The list API has no expiry filter.</p> : null}
+          {query.data && "capped" in query.data && query.data.capped ? <p className="border-t border-border px-4 py-2 text-[12px] text-ink-muted">Expiring matches are taken from the first 100 physical products. The list API has no expiry filter.</p> : null}
           <Pagination total={query.data?.total ?? 0} limit={limit} offset={offset} onChange={({ limit: nextLimit, offset: nextOffset }) => filters.patch({ limit: nextLimit, offset: nextOffset }, PRODUCT_DEFAULTS)} />
         </Card>
         {query.isError ? <ErrorBanner message={errorText(query.error)} /> : null}
@@ -410,19 +410,19 @@ function ProductEditor({ product }: { product: Product | null }) {
                   <Input value={draft.servicePrice} inputMode="decimal" onChange={(event) => setDraft({ ...draft, servicePrice: event.target.value })} />
                 </Field>
               ) : product?.nextLotMrp != null ? (
-                <p className="text-[12.5px] text-[#757973]">Next lot MRP (per base unit) <span className="tabular-nums text-ink">{formatRate(product.nextLotMrp)}</span></p>
+                <p className="text-[12.5px] text-ink-muted">Next lot MRP (per base unit) <span className="tabular-nums text-ink">{formatRate(product.nextLotMrp)}</span></p>
               ) : null}
               <Field label="GST slab">
                 <div className="flex flex-wrap gap-1.5">
                   {GST_SLABS.map((slab) => (
-                    <button key={slab} type="button" onClick={() => setDraft({ ...draft, gstPercent: slab })} className={`rounded-lg border px-3 py-1.5 text-[13px] tabular-nums ${draft.gstPercent === slab ? "border-brand bg-brand text-white" : "border-[#D8D7D0] bg-white"}`}>{slab}%</button>
+                    <button key={slab} type="button" onClick={() => setDraft({ ...draft, gstPercent: slab })} className={`rounded-lg border px-3 py-1.5 text-[13px] tabular-nums ${draft.gstPercent === slab ? "border-brand bg-brand text-white" : "border-control-border bg-white"}`}>{slab}%</button>
                   ))}
                 </div>
               </Field>
             </Card>
             <Card className="space-y-3 p-5">
               <h2 className="text-[14px] font-semibold">Base unit and derived packs</h2>
-              <p className="text-[12px] text-[#757973]">Stock is stored in the base unit. A document line moves stock by quantity times the pack factor.</p>
+              <p className="text-[12px] text-ink-muted">Stock is stored in the base unit. A document line moves stock by quantity times the pack factor.</p>
               <Field label="Base unit" hint={locked ? "Locked after document use" : undefined}>
                 <Select disabled={locked} value={draft.unitId} onChange={(event) => setDraft({ ...draft, unitId: event.target.value })}>
                   <option value="">Select unit</option>
@@ -432,28 +432,28 @@ function ProductEditor({ product }: { product: Product | null }) {
               {draft.type === "physical" && draft.unitId ? (
                 <div>
                   <div className="mb-2 flex items-center justify-between">
-                    <span className="text-[12px] font-medium text-[#4E524E]">Derived pack units ({base?.code ?? "base"})</span>
-                    <button type="button" disabled={billingReadOnly} className="text-[12px] font-medium text-brand hover:underline disabled:opacity-50" onClick={() => setAddingPack((open) => !open)}>+ New pack unit</button>
+                    <span className="text-[12px] font-medium text-ink-secondary">Derived pack units ({base?.code ?? "base"})</span>
+                    <button type="button" disabled={billingReadOnly} className="text-[12px] font-medium text-brand hover:underline disabled:cursor-not-allowed disabled:text-ink-muted disabled:no-underline" onClick={() => setAddingPack((open) => !open)}>+ New pack unit</button>
                   </div>
                   {addingPack ? (
-                    <div className="mb-3 grid gap-2 rounded-lg border border-[#E2E1DB] bg-[#FAF9F6] p-3 sm:grid-cols-12">
+                    <div className="mb-3 grid gap-2 rounded-lg border border-control-border bg-surface-subtle p-3 sm:grid-cols-12">
                       <Input className="sm:col-span-5" placeholder="Pack name" value={packName} onChange={(event) => setPackName(event.target.value)} />
                       <Input className="font-mono-code uppercase sm:col-span-3" placeholder="Code" value={packCode} onChange={(event) => setPackCode(event.target.value.toUpperCase())} />
                       <Input className="sm:col-span-2" placeholder="Factor" inputMode="decimal" value={packFactor} onChange={(event) => setPackFactor(event.target.value)} />
                       <Button variant="primary" className="sm:col-span-2" disabled={billingReadOnly || addPack.isPending} onClick={() => addPack.mutate()}>Add</Button>
                     </div>
                   ) : null}
-                  <div className="overflow-hidden rounded-lg border border-[#ECEBE5]">
+                  <div className="overflow-hidden rounded-lg border border-border">
                     <table className="w-full text-left text-[12.5px]">
-                      <thead className="bg-[#FAF9F6] text-[11px] font-medium uppercase tracking-[0.04em] text-[#7A7E78]">
+                      <thead className="bg-surface-subtle text-[11px] font-medium uppercase tracking-[0.04em] text-ink-secondary">
                         <tr>
                           <th className="px-3 py-2">Unit name</th>
                           <th className="px-3 py-2">Code</th>
                           <th className="px-3 py-2 text-right">Factor</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#F0EFE9]">
-                        {packs.length === 0 ? <tr><td colSpan={3} className="px-3 py-3 text-[#828681]">No pack units for this base yet.</td></tr> : packs.map((unit) => (
+                      <tbody className="divide-y divide-border">
+                        {packs.length === 0 ? <tr><td colSpan={3} className="px-3 py-3 text-ink-muted">No pack units for this base yet.</td></tr> : packs.map((unit) => (
                           <tr key={unit.id}>
                             <td className="px-3 py-2">{unit.name}{unit.isActive ? "" : " · inactive"}</td>
                             <td className="px-3 py-2"><Mono>{unit.code}</Mono></td>
@@ -469,9 +469,11 @@ function ProductEditor({ product }: { product: Product | null }) {
             {draft.type === "physical" ? (
               <Card className="space-y-3 p-5">
                 <h2 className="text-[14px] font-semibold">Lot tracking</h2>
-                <Switch checked={draft.trackBatch} disabled={locked && !product?.trackBatch} onChange={(trackBatch) => setDraft({ ...draft, trackBatch })} label="Track batch" />
-                <Switch checked={draft.trackExpiry} disabled={locked && !product?.trackExpiry} onChange={(trackExpiry) => setDraft({ ...draft, trackExpiry })} label="Track expiry" />
-                {locked && (product?.trackBatch || product?.trackExpiry) ? <p className="text-[12px] text-[#9A5B13]">Turning tracking off is allowed. Turning it on is locked after document use.</p> : null}
+                <div className="flex flex-wrap gap-x-5 gap-y-3">
+                  <Switch checked={draft.trackBatch} disabled={locked && !product?.trackBatch} onChange={(trackBatch) => setDraft({ ...draft, trackBatch })} label="Track batch" />
+                  <Switch checked={draft.trackExpiry} disabled={locked && !product?.trackExpiry} onChange={(trackExpiry) => setDraft({ ...draft, trackExpiry })} label="Track expiry" />
+                </div>
+                {locked && (product?.trackBatch || product?.trackExpiry) ? <p className="text-[12px] text-draft">Turning tracking off is allowed. Turning it on is locked after document use.</p> : null}
               </Card>
             ) : null}
           </div>
@@ -479,9 +481,9 @@ function ProductEditor({ product }: { product: Product | null }) {
             <Card className="space-y-2.5 p-4">
               <h2 className="text-[13px] font-semibold">Document behaviour</h2>
               {behaviourRows(draft, base).map(([label, value]) => (
-                <div key={label} className="border-b border-[#F2F1EC] pb-2 last:border-0 last:pb-0">
-                  <div className="text-[11px] font-medium uppercase tracking-[0.04em] text-[#828681]">{label}</div>
-                  <div className="text-[12.5px] text-[#2C302C]">{value}</div>
+                <div key={label} className="border-b border-border pb-2 last:border-0 last:pb-0">
+                  <div className="text-[11px] font-medium uppercase tracking-[0.04em] text-ink-muted">{label}</div>
+                  <div className="text-[12.5px] text-ink">{value}</div>
                 </div>
               ))}
             </Card>
@@ -490,11 +492,11 @@ function ProductEditor({ product }: { product: Product | null }) {
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h2 className="text-[13px] font-semibold">Catalog status</h2>
-                  <p className="mt-0.5 text-[11.5px] text-[#757973]">{draft.isActive ? "Visible in POS and purchase search" : "Archived — hidden from new documents"}</p>
+                  <p className="mt-0.5 text-[11.5px] text-ink-muted">{draft.isActive ? "Visible in POS and purchase search" : "Archived — hidden from new documents"}</p>
                 </div>
                 {!isNew ? <Switch checked={draft.isActive} disabled={billingReadOnly} onChange={(isActive) => setDraft({ ...draft, isActive })} /> : null}
               </div>
-              {!isNew ? <p className="border-t border-[#F0EFE9] pt-2 text-[11.5px] text-[#7A7E78]">Used on documents: {product?.usedOnDocs ? "yes" : "no"}. Masters are deactivated, never deleted.</p> : null}
+              {!isNew ? <p className="border-t border-border pt-2 text-[11.5px] text-ink-secondary">Used on documents: {product?.usedOnDocs ? "yes" : "no"}. Masters are deactivated, never deleted.</p> : null}
             </Card>
           </aside>
         </div>
@@ -528,13 +530,13 @@ function StockLotsRail({ product, unitCode }: { product: Product; unitCode: stri
   const rows = lots.data?.items ?? [];
   return (
     <Card className="overflow-hidden">
-      <div className="flex items-center justify-between border-b border-[#ECEBE5] px-4 py-3">
+      <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <h2 className="text-[13px] font-semibold">Stock lots</h2>
         <span className="text-[12px] font-semibold tabular-nums text-brand">{formatQty(product.qtyOnHand ?? 0)} {unitCode}</span>
       </div>
-      <div className="max-h-[260px] divide-y divide-[#F0EFE9] overflow-y-auto">
-        {lots.isLoading ? <div className="px-4 py-3 text-[12px] text-[#828681]">Loading lots</div> : null}
-        {lots.isFetched && rows.length === 0 ? <div className="px-4 py-4 text-center text-[12px] text-[#828681]">No stock lots yet. Add them from Opening Stock or a purchase bill.</div> : null}
+      <div className="max-h-[260px] divide-y divide-border overflow-y-auto">
+        {lots.isLoading ? <div className="px-4 py-3 text-[12px] text-ink-muted">Loading lots</div> : null}
+        {lots.isFetched && rows.length === 0 ? <div className="px-4 py-4 text-center text-[12px] text-ink-muted">No stock lots yet. Add them from Opening Stock or a purchase bill.</div> : null}
         {rows.map((lot) => <LotRailRow key={lot.id} lot={lot} unitCode={unitCode} />)}
       </div>
     </Card>
@@ -544,17 +546,17 @@ function StockLotsRail({ product, unitCode }: { product: Product; unitCode: stri
 function LotRailRow({ lot, unitCode }: { lot: LotStock; unitCode: string }) {
   const expired = lot.expiryStatus === "expired";
   return (
-    <div className={`flex items-center justify-between gap-2 px-4 py-2.5 ${expired ? "bg-[#FEF9F9]" : ""}`}>
+    <div className={`flex items-center justify-between gap-2 px-4 py-2.5 ${expired ? "bg-danger-bg" : ""}`}>
       <div className="min-w-0">
         <div className="flex items-center gap-1.5">
           <Mono>{lot.batchNo || "Unbatched"}</Mono>
           {expired ? <Badge tone="danger" chip>Expired</Badge> : null}
         </div>
-        <div className="mt-0.5 text-[11px] text-[#7A7E78]">{lot.expiryDate ? formatDateShort(lot.expiryDate) : "No expiry"} · {formatINR(lot.unitCost)} · MRP {formatRate(lot.mrp)}</div>
+        <div className="mt-0.5 text-[11px] text-ink-secondary">{lot.expiryDate ? formatDateShort(lot.expiryDate) : "No expiry"} · {formatINR(lot.unitCost)} · MRP {formatRate(lot.mrp)}</div>
       </div>
       <div className="text-right">
-        <div className={`text-[12.5px] font-semibold tabular-nums ${expired ? "text-[#B42318] line-through" : ""}`}>{formatQty(lot.qtyOnHand)} {unitCode}</div>
-        <div className="font-mono-code text-[10.5px] text-[#828681]">GST {lot.gstPercent}%</div>
+        <div className={`text-[12.5px] font-semibold tabular-nums ${expired ? "text-danger line-through" : ""}`}>{formatQty(lot.qtyOnHand)} {unitCode}</div>
+        <div className="font-mono-code text-[10.5px] text-ink-muted">GST {lot.gstPercent}%</div>
       </div>
     </div>
   );

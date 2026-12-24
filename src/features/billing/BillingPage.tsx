@@ -225,7 +225,7 @@ function BillingWorkspace({ companyId }: { companyId: string }) {
         {status.isError ? <ErrorBanner message={errorText(status.error)} /> : null}
         <ErrorBanner message={error} />
         {pollMessage ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#D4DFEE] bg-[#EEF2F9] px-3 py-2 text-[12.5px] text-[#2E4A7D]">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-info-border bg-info-bg px-3 py-2 text-[12.5px] text-info">
             <span>{pollMessage}</span>
             <Button size="sm" onClick={stopPolling}>
               Stop checking
@@ -255,7 +255,7 @@ function BillingWorkspace({ companyId }: { companyId: string }) {
               onPay={() => checkout.mutate()}
             />
             <Card className="overflow-hidden">
-              <div className="border-b border-[#ECEBE5] px-5 py-3 text-[14px] font-medium">Orders & invoices</div>
+              <div className="border-b border-border px-5 py-3 text-[14px] font-medium">Orders & invoices</div>
               <DataTable
                 columns={columns}
                 rows={status.data.orders}
@@ -278,7 +278,7 @@ function SubscriptionCard({ billing }: { billing: CompanyBilling }) {
     <Card className="px-5 py-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="text-[12px] font-medium tracking-[0.04em] text-[#7A7E78] uppercase">Current subscription</div>
+          <div className="text-[12px] font-medium tracking-[0.04em] text-ink-secondary uppercase">Current subscription</div>
           <div className="mt-1 text-[16px] font-semibold">{billing.planName ?? "No plan"}</div>
         </div>
         <BillingBadge billing={billing} />
@@ -340,7 +340,7 @@ function PlanCard({
 
   return (
     <Card className="px-5 py-4">
-      <div className="text-[12px] font-medium tracking-[0.04em] text-[#7A7E78] uppercase">Subscribe / Renew</div>
+      <div className="text-[12px] font-medium tracking-[0.04em] text-ink-secondary uppercase">Subscribe / Renew</div>
       <div className="mt-1 text-[16px] font-semibold">{data.plan.name}</div>
       {data.plan.description ? <p className="mt-1 text-[13px] text-ink-secondary">{data.plan.description}</p> : null}
       <p className="mt-2 text-[13px] tabular-nums">
@@ -368,11 +368,11 @@ function PlanCard({
       )}
       {couponError ? <div className="mt-2"><ErrorBanner message={couponError} /></div> : null}
       {quote.notice ? (
-        <div className="mt-3 rounded-lg border border-[#D4DFEE] bg-[#EEF2F9] px-3 py-2 text-[12.5px] text-[#2E4A7D]">{quote.notice}</div>
+        <div className="mt-3 rounded-lg border border-info-border bg-info-bg px-3 py-2 text-[12.5px] text-info">{quote.notice}</div>
       ) : null}
 
       <table className="mt-4 w-full text-[13px]">
-        <tbody className="divide-y divide-[#F0EFE9]">
+        <tbody className="divide-y divide-border">
           <PriceRow label="Base price" value={formatINR(quote.amounts.base)} />
           {quote.seasonalDiscountPaise > 0 ? (
             <PriceRow label={quote.seasonalOffer?.name ?? "Seasonal discount"} value={`- ${formatINR(quote.amounts.seasonalDiscount)}`} />

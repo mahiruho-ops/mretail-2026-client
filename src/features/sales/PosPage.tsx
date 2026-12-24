@@ -406,7 +406,7 @@ export function SalesPosPage() {
           <span className="hidden font-mono-code text-[11px] text-ink-muted sm:inline">{company.gstin} · {company.stateCode}</span>
         </div>
         <div className="flex items-center gap-2">
-          <Badge tone={postedView ? "posted" : id ? "draft" : "neutral"}>{postedView ? `Posted · ${posted?.docNo ?? invoice.data?.docNo ?? ""}` : id ? "Draft saved" : "Draft · Unsaved"}</Badge>
+          <Badge tone={postedView ? "posted" : "draft"}>{postedView ? `Posted · ${posted?.docNo ?? invoice.data?.docNo ?? ""}` : id ? "Draft saved" : "Draft · Unsaved"}</Badge>
           {seriesBadge ? <Badge tone="info">{seriesBadge}</Badge> : null}
           <Input type="date" className="w-auto" disabled={readOnly} value={docDate} onChange={(event) => setDocDate(event.target.value)} />
           <span className="hidden text-[11.5px] text-ink-muted xl:inline">F2 Search · F8 Exact cash · Ctrl+Enter Post</span>
@@ -437,7 +437,7 @@ export function SalesPosPage() {
               {(customers.data?.items ?? []).map((party) => <option key={party.id} value={party.id}>{partyOption(party)}</option>)}
             </Select>
           </div>
-          {!readOnly ? <ProductSearch placeholder="Search product (F2)" onPick={addProduct} /> : null}
+          {!readOnly ? <ProductSearch floating placeholder="Search product (F2)" onPick={addProduct} /> : null}
           <button type="button" className="text-[12px] text-ink-secondary" onClick={() => setShelfOpen((value) => !value)}>{shelfOpen ? "Hide" : "Show"} quick shelf</button>
           {shelfOpen ? (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
@@ -445,7 +445,7 @@ export function SalesPosPage() {
                 const unit = (units.data ?? []).find((item) => item.id === product.unitId);
                 const out = product.type === "physical" && (product.sellableQty ?? 0) <= 0;
                 return (
-                  <button key={product.id} type="button" disabled={readOnly || out} className="rounded-lg border border-[#EAE9E3] bg-[#FAF9F6]/70 px-2.5 py-2 text-left disabled:cursor-not-allowed disabled:opacity-45" onClick={() => addProduct(product)}>
+                  <button key={product.id} type="button" disabled={readOnly || out} className="rounded-lg border border-border bg-surface-subtle px-2.5 py-2 text-left disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-subtle disabled:text-ink-muted" onClick={() => addProduct(product)}>
                     <div className="truncate text-[12px] font-medium">{product.name}</div>
                     <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-ink-muted tabular-nums">
                       <span>{product.gstPercent}% GST</span>
@@ -459,7 +459,7 @@ export function SalesPosPage() {
           ) : null}
           <div className="overflow-x-auto rounded-xl border border-border bg-white">
             <table className="w-full text-left text-[12.5px]">
-              <thead className="bg-surface-subtle text-[11px] tracking-[0.04em] text-[#7A7E78] uppercase">
+              <thead className="bg-surface-subtle text-[11px] tracking-[0.04em] text-ink-secondary uppercase">
                 <tr>{["Product", "Unit", "Qty", "Rate", "Disc.", "GST", "Total", ""].map((head) => <th key={head} className={`px-2 py-2 ${head === "Total" ? "text-right" : ""}`}>{head}</th>)}</tr>
               </thead>
               <tbody>
@@ -467,7 +467,7 @@ export function SalesPosPage() {
                   <tr>
                     <td colSpan={8} className="px-6 py-16 text-center">
                       <div className="text-[14px] font-medium">No items on this invoice yet</div>
-                      <p className="mt-1 text-[12.5px] text-[#7A7E78]">Press F2 to search products or click a tile in the quick shelf above.</p>
+                      <p className="mt-1 text-[12.5px] text-ink-secondary">Press F2 to search products or click a tile in the quick shelf above.</p>
                     </td>
                   </tr>
                 ) : null}
@@ -479,18 +479,18 @@ export function SalesPosPage() {
                   const mrpCap = line.unitMrp == null ? null : roundHalfAway((Number(line.qty) || 0) * factor * line.unitMrp, 2);
                   const overMrp = line.product.type === "physical" && mrpCap != null && (preview.lines[index]?.lineTotal ?? 0) > mrpCap;
                   return (
-                    <tr key={line.key} className={`border-t border-[#F0EFE9] ${expired ? "bg-[#FEF3F2]" : ""}`}>
+                    <tr key={line.key} className={`border-t border-border ${expired ? "bg-danger-bg" : ""}`}>
                       <td className="px-2 py-2">
                         <div className="font-medium">{line.product.name}</div>
                         <div className="text-[11px] text-ink-muted">
                           {line.product.type === "service" ? <Badge chip tone="info">Service</Badge> : line.product.trackBatch ? (
-                            <button type="button" disabled={readOnly} className="rounded-full border border-[#D8D7D0] bg-white px-2 py-0.5 font-mono-code" onClick={() => setLotFor({ product: line.product, lineKey: line.key })}>{line.batchNo || "Choose lot"}</button>
+                            <button type="button" disabled={readOnly} className="rounded-full border border-control-border bg-white px-2 py-0.5 font-mono-code" onClick={() => setLotFor({ product: line.product, lineKey: line.key })}>{line.batchNo || "Choose lot"}</button>
                           ) : <Badge chip tone="neutral">Auto-FIFO</Badge>}
-                          {expired ? <span className="ml-1 text-[#B42318]">Expired for this date</span> : null}
+                          {expired ? <span className="ml-1 text-danger">Expired for this date</span> : null}
                           {line.unitCost !== null ? <span> · cost {formatINR(line.unitCost)}</span> : null}
                           {lineMrp != null ? <span className="tabular-nums"> · MRP {formatINR(lineMrp)}</span> : null}
                           {line.product.type === "service" ? null : <span> · base {formatQty((Number(line.qty) || 0) * factor)}</span>}
-                          {overMrp ? <div className="text-[#B42318]">Line total is above MRP {formatINR(mrpCap ?? 0)}</div> : null}
+                          {overMrp ? <div className="text-danger">Line total is above MRP {formatINR(mrpCap ?? 0)}</div> : null}
                         </div>
                       </td>
                       <td className="px-2 py-2">
@@ -517,7 +517,7 @@ export function SalesPosPage() {
                         <Select disabled={readOnly} value={line.gstPercent} onChange={(event) => setLines((rows) => rows.map((row) => row.key === line.key ? { ...row, gstPercent: Number(event.target.value), gstOverridden: true } : row))}>
                           {GST_SLABS.map((slab) => <option key={slab} value={slab}>{slab}</option>)}
                         </Select>
-                        {line.gstOverridden ? <div className="text-[11px] text-[#9A5B13]">Override</div> : null}
+                        {line.gstOverridden ? <div className="text-[11px] text-draft">Override</div> : null}
                       </td>
                       <td className="px-2 py-2 text-right tabular-nums">{formatINR(preview.lines[index]?.lineTotal ?? 0)}</td>
                       <td className="px-2 py-2">{readOnly ? null : <Button size="sm" onClick={() => setLines((rows) => rows.filter((row) => row.key !== line.key))}>Remove</Button>}</td>
@@ -536,14 +536,14 @@ export function SalesPosPage() {
             <div>
               <div className="mb-1 flex items-center justify-between text-[12px] text-ink-secondary">
                 <span>Bill discount</span>
-                <span className="flex rounded-md border border-[#D8D7D0] p-0.5">
-                  <button type="button" disabled={readOnly} className={`rounded px-1.5 ${discountMode === "inr" ? "bg-brand text-white" : ""}`} onClick={() => { setBillDiscount(rupeeDiscount.toFixed(2)); setDiscountMode("inr"); }}>₹</button>
-                  <button type="button" disabled={readOnly} className={`rounded px-1.5 ${discountMode === "pct" ? "bg-brand text-white" : ""}`} onClick={() => { setDiscountPct(subtotal > 0 ? String(moneyNumber((rupeeDiscount / subtotal) * 100)) : "0"); setDiscountMode("pct"); }}>%</button>
+                <span className="flex rounded-md border border-control-border p-0.5">
+                  <button type="button" disabled={readOnly} className={`rounded px-1.5 ${discountMode === "inr" ? "bg-white text-ink shadow-[inset_0_-2px_0_var(--brand)]" : ""}`} onClick={() => { setBillDiscount(rupeeDiscount.toFixed(2)); setDiscountMode("inr"); }}>₹</button>
+                  <button type="button" disabled={readOnly} className={`rounded px-1.5 ${discountMode === "pct" ? "bg-white text-ink shadow-[inset_0_-2px_0_var(--brand)]" : ""}`} onClick={() => { setDiscountPct(subtotal > 0 ? String(moneyNumber((rupeeDiscount / subtotal) * 100)) : "0"); setDiscountMode("pct"); }}>%</button>
                 </span>
               </div>
               <Input disabled={readOnly} value={discountMode === "pct" ? discountPct : billDiscount} onChange={(event) => (discountMode === "pct" ? setDiscountPct(event.target.value) : setBillDiscount(event.target.value))} />
-              {discountParsed.invalid ? <div className="mt-1 text-[12px] text-[#B42318]">Bill discount cannot be negative</div> : null}
-              {preview.billDiscountOver ? <div className="mt-1 text-[12px] text-[#B42318]">Bill discount cannot exceed {formatINR(preview.subtotalAfterLineDiscount)}.</div> : null}
+              {discountParsed.invalid ? <div className="mt-1 text-[12px] text-danger">Bill discount cannot be negative</div> : null}
+              {preview.billDiscountOver ? <div className="mt-1 text-[12px] text-danger">Bill discount cannot exceed {formatINR(preview.subtotalAfterLineDiscount)}.</div> : null}
             </div>
             <Row label="Taxable" value={preview.taxableTotal} />
             <Row label={supply === "inter" ? "IGST" : "CGST + SGST"} value={preview.cgstTotal + preview.sgstTotal + preview.igstTotal} />
@@ -556,8 +556,8 @@ export function SalesPosPage() {
                 <Input disabled={readOnly} value={credit} onChange={(event) => setCredit(event.target.value)} />
               </div>
             ) : null}
-            {creditOver ? <div className="rounded-lg bg-[#FEF3F2] px-3 py-2 text-[12.5px] text-[#B42318]">Credit cannot exceed {formatINR(creditCap)}.</div> : null}
-            {overpaid ? <div className="rounded-lg bg-[#FEF3F2] px-3 py-2 text-[12.5px] text-[#B42318]">Receipts plus credit cannot exceed the grand total.</div> : null}
+            {creditOver ? <div className="rounded-lg bg-danger-bg px-3 py-2 text-[12.5px] text-danger">Credit cannot exceed {formatINR(creditCap)}.</div> : null}
+            {overpaid ? <div className="rounded-lg bg-danger-bg px-3 py-2 text-[12.5px] text-danger">Receipts plus credit cannot exceed the grand total.</div> : null}
             <div className="space-y-2">
               {receipts.map((row) => {
                 const showDetails = row.mode !== "cash" && (Number(row.amount) > 0 || Boolean(row.referenceNo || row.upiId || row.cardLast4 || row.cardNetwork));
@@ -581,12 +581,12 @@ export function SalesPosPage() {
                         onChange={(fields) => setReceipts((rows) => rows.map((item) => item.key === row.key ? { ...item, ...fields } : item))}
                       />
                     ) : null}
-                    {detailError ? <div className="text-[12px] text-[#B42318]">{detailError}</div> : null}
+                    {detailError ? <div className="text-[12px] text-danger">{detailError}</div> : null}
                   </div>
                 );
               })}
             </div>
-            {cashBlocked ? <div className="rounded-lg bg-[#FEF5E7] px-3 py-2 text-[12.5px] text-[#9A5B13]">Walk-in cash must be paid in full before posting.</div> : null}
+            {cashBlocked ? <div className="rounded-lg bg-draft-bg px-3 py-2 text-[12.5px] text-draft">Walk-in cash must be paid in full before posting.</div> : null}
           </div>
           <div className="space-y-2 border-t border-border p-3">
             <label className="block text-[12px] font-medium text-ink-secondary">
@@ -597,7 +597,7 @@ export function SalesPosPage() {
                 {staffInactive && invoice.data?.staffName ? <option value={staffId ?? ""}>{invoice.data.staffName} (inactive)</option> : null}
               </Select>
             </label>
-            {staffInactive ? <div className="rounded-lg border border-[#F0D3A8] bg-[#FEF5E7] px-3 py-2 text-[12.5px] text-[#9A5B13]">Selected staff member is inactive — pick another active staff member or clear before posting.</div> : null}
+            {staffInactive ? <div className="rounded-lg border border-draft-border bg-draft-bg px-3 py-2 text-[12.5px] text-draft">Selected staff member is inactive — pick another active staff member or clear before posting.</div> : null}
             <div className="flex gap-2">
             {id && !readOnly ? <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>Delete</Button> : null}
             <Button className="flex-1" disabled={readOnly || save.isPending || discountParsed.invalid || Boolean(receiptDetailError) || mixedBlocked} onClick={() => save.mutate()}>Save draft</Button>
@@ -672,7 +672,7 @@ function LotPicker({ product, docDate, onClose, onPick }: { product: Product | n
         {(lots.data?.items ?? []).map((lot) => {
           const expired = lot.expiryStatus === "expired";
           return (
-            <button key={lot.id} type="button" disabled={expired} onClick={() => onPick(lot)} className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left ${expired ? "border-[#F6C8C4] text-ink-muted line-through" : suggested?.id === lot.id ? "border-brand-border bg-brand-tint" : "border-border"}`}>
+            <button key={lot.id} type="button" disabled={expired} onClick={() => onPick(lot)} className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left ${expired ? "border-danger-border text-ink-muted line-through" : suggested?.id === lot.id ? "border-brand bg-brand-tint shadow-[inset_3px_0_0_var(--brand)]" : "border-border hover:bg-surface-subtle"}`}>
               <span>
                 <span className="font-mono-code text-[12px]">{lot.batchNo || "No batch"}</span>
                 <span className="ml-2 text-[12px]">{lot.expiryDate ?? "No expiry"}</span>

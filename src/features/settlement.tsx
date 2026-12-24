@@ -189,7 +189,7 @@ function SettlementModal({
           <PayModeSelect value={mode} onChange={setMode} />
         </Field>
         <PaymentDetailInputs mode={mode} fields={details} onChange={setDetails} />
-        {detailError ? <p className="text-[12px] text-[#B42318]">{detailError}</p> : null}
+        {detailError ? <p className="text-[12px] text-danger">{detailError}</p> : null}
         <Field label="Amount">
           <div className="flex gap-2">
             <Input value={amount} inputMode="decimal" onChange={(event) => setAmount(event.target.value)} />

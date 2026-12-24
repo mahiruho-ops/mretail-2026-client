@@ -56,10 +56,10 @@ export function SaleInvoicesListPage() {
   });
   return (
     <>
-      <PageHeader title="Sale Invoices" actions={billingReadOnly ? <span className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white opacity-50">New sale</span> : <Link to="/pos" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New sale</Link>} />
+      <PageHeader title="Sale Invoices" actions={billingReadOnly ? <span className="rounded-lg border border-border bg-surface-subtle px-3.5 py-1.5 text-[12.5px] font-medium text-ink-secondary">New sale</span> : <Link to="/pos" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New sale</Link>} />
       <PageBody>
         <Card className="overflow-hidden">
-          <div className="flex flex-wrap gap-2 border-b border-[#ECEBE5] bg-[#FAF9F6]/70 p-3.5">
+          <div className="flex flex-wrap gap-2 border-b border-border bg-surface-subtle p-3.5">
             <SearchBox value={search} onChange={(value) => filters.patch({ search: value, offset: 0 }, PAGE_DEFAULTS)} placeholder="Search invoice no or customer" />
             <Select className="w-auto" value={status} onChange={(event) => filters.patch({ status: event.target.value, offset: 0 }, PAGE_DEFAULTS)}><option value="">Status</option><option value="draft">Draft</option><option value="posted">Posted</option></Select>
             <Select className="w-auto" value={saleType} onChange={(event) => filters.patch({ saleType: event.target.value, offset: 0 }, PAGE_DEFAULTS)}><option value="">Type</option><option value="retail">Retail</option><option value="wholesale">Wholesale</option></Select>
@@ -124,9 +124,9 @@ export function SaleInvoiceDetailPage() {
         meta={invoice.data ? <StatusBadge status={invoice.data.status} /> : null}
         actions={
           <>
-            <Link to={printHref("sale-invoices", id)} className="rounded-lg border border-[#D8D7D0] bg-white px-3 py-1.5 text-[12.5px] font-medium">Print</Link>
+            <Link to={printHref("sale-invoices", id)} className="rounded-lg border border-control-border bg-white px-3 py-1.5 text-[12.5px] font-medium">Print</Link>
             <Button onClick={() => setOpen(true)} disabled={billingReadOnly || dueLoading || due <= 0}>Record receipt</Button>
-            {billingReadOnly ? <span className="rounded-lg border border-[#D8D7D0] bg-white px-3 py-1.5 text-[12.5px] font-medium opacity-50">Credit note</span> : <Link to={`/credit-notes/new?invoiceId=${id}`} className="rounded-lg border border-[#D8D7D0] bg-white px-3 py-1.5 text-[12.5px] font-medium">Credit note</Link>}
+            {billingReadOnly ? <span className="rounded-lg border border-border bg-surface-subtle px-3 py-1.5 text-[12.5px] font-medium text-ink-secondary">Credit note</span> : <Link to={`/credit-notes/new?invoiceId=${id}`} className="rounded-lg border border-control-border bg-white px-3 py-1.5 text-[12.5px] font-medium">Credit note</Link>}
           </>
         }
       />
@@ -200,7 +200,7 @@ export function ReceiptsPage() {
       <PageHeader title="Receipts" actions={<Button variant="primary" disabled={billingReadOnly} onClick={() => setOpen(true)}>Record receipt</Button>} />
       <PageBody>
         <Card className="overflow-hidden">
-          <div className="border-b bg-[#FAF9F6]/70 p-3.5"><Select className="w-auto" value={status} onChange={(event) => filters.patch({ status: event.target.value, offset: 0 }, PAGE_DEFAULTS)}><option value="">All</option><option value="draft">Draft</option><option value="posted">Posted</option></Select></div>
+          <div className="border-b bg-surface-subtle p-3.5"><Select className="w-auto" value={status} onChange={(event) => filters.patch({ status: event.target.value, offset: 0 }, PAGE_DEFAULTS)}><option value="">All</option><option value="draft">Draft</option><option value="posted">Posted</option></Select></div>
           <DataTable
             columns={[
               { key: "doc", header: "Receipt", render: (row) => <span className="font-mono-code text-[12px]">{row.docNo ?? "Draft"}</span> },
@@ -260,10 +260,10 @@ export function CreditNotesPage() {
   const query = useQuery({ queryKey: ["credit-notes", companyId, status, limit, offset], queryFn: () => listCreditNotes(companyId, { status: status || undefined, limit, offset }) });
   return (
     <>
-      <PageHeader title="Credit Notes" actions={billingReadOnly ? <span className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white opacity-50">New credit note</span> : <Link to="/credit-notes/new" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New credit note</Link>} />
+      <PageHeader title="Credit Notes" actions={billingReadOnly ? <span className="rounded-lg border border-border bg-surface-subtle px-3.5 py-1.5 text-[12.5px] font-medium text-ink-secondary">New credit note</span> : <Link to="/credit-notes/new" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New credit note</Link>} />
       <PageBody>
         <Card className="overflow-hidden">
-          <div className="border-b bg-[#FAF9F6]/70 p-3.5"><Select className="w-auto" value={status} onChange={(event) => filters.patch({ status: event.target.value, offset: 0 }, PAGE_DEFAULTS)}><option value="">All</option><option value="draft">Draft</option><option value="posted">Posted</option></Select></div>
+          <div className="border-b bg-surface-subtle p-3.5"><Select className="w-auto" value={status} onChange={(event) => filters.patch({ status: event.target.value, offset: 0 }, PAGE_DEFAULTS)}><option value="">All</option><option value="draft">Draft</option><option value="posted">Posted</option></Select></div>
           <DataTable
             columns={[
               { key: "doc", header: "Note", render: (row) => <DocNo docNo={row.docNo} href={`/credit-notes/${row.id}`} /> },
@@ -346,7 +346,7 @@ function InvoicePicker({ invoices, capped, value, onChange }: { invoices: { id: 
 function CreditNotePosted({ note }: { note: CreditNote }) {
   return (
     <>
-      <PageHeader title={note.docNo || "Credit note"} backTo="/credit-notes" meta={<StatusBadge status={note.status} />} actions={<Link to={printHref("credit-notes", note.id)} className="rounded-lg border border-[#D8D7D0] bg-white px-3 py-1.5 text-[12.5px] font-medium">Print</Link>} />
+      <PageHeader title={note.docNo || "Credit note"} backTo="/credit-notes" meta={<StatusBadge status={note.status} />} actions={<Link to={printHref("credit-notes", note.id)} className="rounded-lg border border-control-border bg-white px-3 py-1.5 text-[12.5px] font-medium">Print</Link>} />
       <PageBody>
         <p className="text-[13px]">Against {note.saleInvoiceDocNo} · {note.customerName}</p>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -454,7 +454,7 @@ function CreditNoteForm({
           <Field label="Date"><Input type="date" disabled={billingReadOnly} value={docDate} onChange={(event) => setDocDate(event.target.value)} /></Field>
           <Field label="Note"><Input disabled={billingReadOnly} value={text} onChange={(event) => setText(event.target.value)} /></Field>
         </div>
-        <Card className="divide-y divide-[#F0EFE9]">
+        <Card className="divide-y divide-border">
           {lines.map((line) => (
             <div key={line.saleLineId} className="grid gap-2 p-3 md:grid-cols-[1fr_160px_140px]">
               <div>
@@ -471,7 +471,7 @@ function CreditNoteForm({
             </div>
           ))}
         </Card>
-        <p className="text-[12px] text-[#757973]">A goods return restores lot stock. A price or tax cut uses quantity 0 and does not move stock. Qty cannot pass the sold quantity, and the cut cannot pass the line value.</p>
+        <p className="text-[12px] text-ink-muted">A goods return restores lot stock. A price or tax cut uses quantity 0 and does not move stock. Qty cannot pass the sold quantity, and the cut cannot pass the line value.</p>
       </PageBody>
     </>
   );

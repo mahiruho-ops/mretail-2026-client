@@ -101,7 +101,7 @@ function PartyList({ kind }: { kind: "customer" | "supplier" }) {
       <PageHeader title={kind === "customer" ? "Customers & Balances" : "Suppliers & Balances"} actions={<Button variant="primary" disabled={billingReadOnly} onClick={() => setDrawer("create")}>Add {kind}</Button>} />
       <PageBody>
         <Card className="overflow-hidden">
-          <div className="flex flex-wrap gap-2.5 border-b border-[#ECEBE5] bg-[#FAF9F6]/70 p-3.5">
+          <div className="flex flex-wrap gap-2.5 border-b border-border bg-surface-subtle p-3.5">
             <SearchBox value={search} onChange={(value) => filters.patch({ search: value, offset: 0 }, PARTY_DEFAULTS)} placeholder="Search name, phone, or GSTIN" />
             <Select className="w-auto" value={active} onChange={(event) => filters.patch({ active: event.target.value, offset: 0 }, PARTY_DEFAULTS)}>
               <option value="true">Active</option>

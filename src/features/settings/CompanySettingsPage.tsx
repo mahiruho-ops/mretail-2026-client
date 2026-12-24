@@ -146,11 +146,11 @@ function LogoCard({ companyId, hasLogo, logoUpdatedAt }: { companyId: string; ha
       <h2 className="text-[14px] font-semibold tracking-[-0.01em]">Business logo</h2>
       <p className="mt-1 max-w-xl text-[12px] text-ink-muted">PNG or JPEG, up to 512 KB and 2048 × 2048 px. Shown on sale invoices, credit notes, receipts, and PDF reports.</p>
       <div className="mt-4 flex flex-wrap items-center gap-4">
-        <div className="flex h-16 w-40 items-center justify-center overflow-hidden rounded-lg border border-dashed border-[#D8D7D0] bg-[#FAF9F6]">
+        <div className="flex h-16 w-40 items-center justify-center overflow-hidden rounded-lg border border-dashed border-control-border bg-surface-subtle">
           {logoUrl ? <img src={logoUrl} alt="Business logo" className="max-h-14 max-w-[160px] object-contain" /> : <span className="text-[12px] text-ink-muted">No logo</span>}
         </div>
         <div className="flex flex-wrap gap-2">
-          <label className={`inline-flex items-center rounded-lg border border-[#D8D7D0] bg-white px-3 py-1.5 text-[13px] font-medium ${billingReadOnly || upload.isPending ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}>
+          <label className={`inline-flex items-center rounded-lg border px-3 py-1.5 text-[13px] font-medium ${billingReadOnly || upload.isPending ? "cursor-not-allowed border-border bg-surface-subtle text-ink-secondary" : "cursor-pointer border-control-border bg-white"}`}>
             {upload.isPending ? "Uploading…" : "Choose logo"}
             <input id="company-logo" className="sr-only" type="file" accept="image/png,image/jpeg" disabled={billingReadOnly || upload.isPending} onChange={onFile} />
           </label>
@@ -170,7 +170,7 @@ function SeriesCard({ companyId, fy, setFy, separateServiceSeries }: { companyId
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
         <div>
           <h2 className="text-[14px] font-semibold tracking-[-0.01em]">Document number series</h2>
-          <p className="mt-0.5 text-[12px] text-[#757973]">Prefix is 1–3 characters. It locks after the first posted document in the year.</p>
+          <p className="mt-0.5 text-[12px] text-ink-muted">Prefix is 1–3 characters. It locks after the first posted document in the year.</p>
         </div>
         <label className="text-[12px] text-ink-secondary">
           Financial year{" "}
@@ -181,7 +181,7 @@ function SeriesCard({ companyId, fy, setFy, separateServiceSeries }: { companyId
           </select>
         </label>
       </div>
-      <div className="divide-y divide-[#F0EFE9]">
+      <div className="divide-y divide-border">
         {query.isLoading ? <div className="px-5 py-6 text-[13px] text-ink-muted">Loading series</div> : null}
         {query.data?.items.map((item) => <SeriesRow key={item.docType} companyId={companyId} fy={query.data.fy} item={item} separateServiceSeries={separateServiceSeries} />)}
         {query.isError ? <div className="px-5 py-4"><ErrorBanner message={errorText(query.error)} /></div> : null}

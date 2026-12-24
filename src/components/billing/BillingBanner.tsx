@@ -68,9 +68,9 @@ export function BillingBanner() {
 
 function Banner({ tone, children }: { tone: "trial" | "amber" | "danger"; children: ReactNode }) {
   const styles = {
-    trial: "border-[#E4E0D4] bg-[#F7F4EC] text-[#5C5648]",
-    amber: "border-[#F0D3A8] bg-[#FEF5E7] text-[#9A5B13]",
-    danger: "border-[#F0C9C4] bg-[#FEF3F2] text-[#B42318]",
+    trial: "border-border bg-surface-subtle text-ink-secondary",
+    amber: "border-draft-border bg-draft-bg text-draft",
+    danger: "border-danger-border bg-danger-bg text-danger",
   }[tone];
   return (
     <div className={`no-print flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2 text-[12.5px] sm:px-7 ${styles}`}>

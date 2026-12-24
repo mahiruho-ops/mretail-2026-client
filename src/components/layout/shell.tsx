@@ -114,9 +114,9 @@ function Sidebar({
       <div className="flex h-[60px] items-center justify-between px-4">
         <div className="flex items-center gap-2">
           <span className="text-[15px] font-semibold tracking-[-0.03em]">mRetail</span>
-          <span className="rounded-full bg-[#ECEBE5] px-2 py-0.5 font-mono-code text-[11px] text-[#575B56]">FY {fy}</span>
+          <span className="rounded-full bg-surface-subtle px-2 py-0.5 font-mono-code text-[11px] text-ink-secondary">FY {fy}</span>
         </div>
-        <button type="button" onClick={onPalette} className="rounded-md border border-[#E2E1DB] bg-white px-1.5 py-0.5 font-mono-code text-[10.5px] text-[#8A8E88]">
+        <button type="button" onClick={onPalette} className="rounded-md border border-control-border bg-white px-1.5 py-0.5 font-mono-code text-[10.5px] text-ink-muted">
           Ctrl K
         </button>
       </div>
@@ -135,7 +135,7 @@ function Sidebar({
                   end={item.end}
                   onClick={onNavigate}
                   className={({ isActive }) =>
-                    `flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] ${isActive ? "bg-white font-medium text-ink shadow-[0_1px_2px_rgba(22,24,22,0.04)]" : "text-ink-secondary hover:bg-white/70"}`
+                    `focus-inset flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] ${isActive ? "bg-brand-tint font-medium text-ink shadow-[inset_3px_0_0_var(--brand)]" : "text-ink-secondary hover:bg-surface-subtle"}`
                   }
                 >
                   <item.icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
@@ -151,7 +151,7 @@ function Sidebar({
         <div className="truncate text-[13px] font-medium">{me?.fullName || "Signed in"}</div>
         <div className="truncate text-[11.5px] text-ink-muted">{me?.email}</div>
         <div className="mt-1.5 flex items-center justify-between gap-2">
-          <span className="inline-flex rounded-full bg-[#ECEBE5] px-2 py-0.5 text-[11px] text-[#575B56]">Owner</span>
+          <span className="inline-flex rounded-full bg-surface-subtle px-2 py-0.5 text-[11px] text-ink-secondary">Owner</span>
           {me?.appVersion ? <span className="font-mono-code text-[11px] text-ink-muted">v{me.appVersion}</span> : null}
         </div>
       </div>
@@ -164,7 +164,7 @@ function ShopSwitcher({ onNewShop }: { onNewShop: () => void }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="relative">
-      <button type="button" onClick={() => setOpen((value) => !value)} className="w-full rounded-lg border border-[#E2E1DB] bg-white px-3 py-2 text-left">
+      <button type="button" onClick={() => setOpen((value) => !value)} className="w-full rounded-lg border border-control-border bg-white px-3 py-2 text-left">
         <div className="truncate text-[13px] font-medium">{company.legalName}</div>
         <div className="truncate font-mono-code text-[11px] text-ink-muted">
           {company.gstin} · {company.stateName} ({company.stateCode})
@@ -176,7 +176,7 @@ function ShopSwitcher({ onNewShop }: { onNewShop: () => void }) {
             <button
               key={item.id}
               type="button"
-              className={`block w-full rounded-md px-2 py-1.5 text-left text-[12.5px] hover:bg-[#FAF9F6] ${item.id === company.id ? "bg-brand-tint" : ""}`}
+              className={`block w-full rounded-md px-2 py-1.5 text-left text-[12.5px] hover:bg-surface-subtle ${item.id === company.id ? "bg-brand-tint shadow-[inset_3px_0_0_var(--brand)]" : ""}`}
               onClick={() => {
                 setCompanyId(item.id);
                 setOpen(false);
@@ -184,14 +184,14 @@ function ShopSwitcher({ onNewShop }: { onNewShop: () => void }) {
             >
               <div className="flex items-center gap-1.5">
                 <div className="min-w-0 truncate font-medium">{item.legalName}</div>
-                {item.billing.readOnly ? <span className="shrink-0 rounded-full bg-[#F1F1EC] px-1.5 py-0.5 text-[10px] text-[#575B56]">Read-only</span> : item.billing.status === "trialing" ? <span className="shrink-0 rounded-full bg-[#F1F1EC] px-1.5 py-0.5 text-[10px] text-[#575B56]">Trial</span> : null}
+                {item.billing.readOnly ? <span className="shrink-0 rounded-full bg-surface-subtle px-1.5 py-0.5 text-[10px] text-ink-secondary">Read-only</span> : item.billing.status === "trialing" ? <span className="shrink-0 rounded-full bg-surface-subtle px-1.5 py-0.5 text-[10px] text-ink-secondary">Trial</span> : null}
               </div>
               <div className="truncate font-mono-code text-[11px] text-ink-muted">{item.gstin}</div>
             </button>
           ))}
           <button
             type="button"
-            className="mt-1 flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-[12.5px] font-medium text-brand hover:bg-brand-tint"
+            className="mt-1 flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-[12.5px] font-medium text-brand hover:bg-surface-subtle"
             onClick={() => {
               setOpen(false);
               onNewShop();
@@ -229,7 +229,7 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
           <button
             key={item.to}
             type="button"
-            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] hover:bg-[#FAF9F6]"
+            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] hover:bg-surface-subtle"
             onClick={() => {
               navigate(item.to);
               onClose();
@@ -303,7 +303,7 @@ export function PageHeader({ title, meta, actions, backTo }: { title: ReactNode;
   const { openNav } = useShell();
   const navigate = useNavigate();
   return (
-    <header className="no-print sticky top-0 z-20 border-b border-border bg-[#F7F7F4]/90 backdrop-blur-sm">
+    <header className="no-print sticky top-0 z-20 border-b border-border bg-canvas/90 backdrop-blur-sm">
       <div className="mx-auto flex h-[60px] max-w-[1320px] items-center justify-between gap-4 px-4 sm:px-7">
         <div className="flex min-w-0 items-center gap-2.5">
           <button type="button" className="rounded-lg p-1.5 text-ink-secondary hover:bg-white lg:hidden" onClick={openNav} aria-label="Open menu">
@@ -313,7 +313,7 @@ export function PageHeader({ title, meta, actions, backTo }: { title: ReactNode;
             <button
               type="button"
               onClick={() => (canGoBack() ? navigate(-1) : navigate(backTo))}
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#E2E1DB] bg-white px-2 py-1 text-[12px] font-medium text-ink-secondary hover:bg-[#FAF9F6] hover:text-ink"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-control-border bg-white px-2 py-1 text-[12px] font-medium text-ink-secondary hover:bg-surface-subtle hover:text-ink"
               aria-label="Go back"
             >
               <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />

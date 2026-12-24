@@ -122,7 +122,7 @@ function UnitDrawer({
         <Field label="Name"><Input value={name} onChange={(event) => setName(event.target.value)} /></Field>
         <Field label="Code"><Input className="font-mono-code uppercase" value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} /></Field>
         {editing ? (
-          <p className="text-[12px] text-[#757973]">Factor {editing.factor} and the base unit stay fixed. They are not sent on update.</p>
+          <p className="text-[12px] text-ink-muted">Factor {editing.factor} and the base unit stay fixed. They are not sent on update.</p>
         ) : (
           <>
             <Field label="Base unit">

@@ -89,7 +89,7 @@ export function ShopOnboardingPage() {
         <div className="mb-5">
           <div className="font-mono-code text-[12px] text-brand">mRetail</div>
           <h1 className="mt-1 text-[16px] font-semibold tracking-[-0.02em]">Create your first shop</h1>
-          <p className="mt-1 text-[12.5px] text-[#757973]">A shop gets piece, kg, and litre units, plus a built-in Cash customer.</p>
+          <p className="mt-1 text-[12.5px] text-ink-muted">A shop gets piece, kg, and litre units, plus a built-in Cash customer.</p>
         </div>
         <form
           className="space-y-4"

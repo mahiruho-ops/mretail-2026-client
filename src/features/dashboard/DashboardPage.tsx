@@ -33,11 +33,11 @@ export function DashboardPage() {
     <>
       <PageHeader
         title="Overview"
-        meta={<span className="hidden text-[12.5px] text-[#666A65] xl:inline">{formatDateShort(todayISO())} · {company.stateName} ({company.stateCode})</span>}
+        meta={<span className="hidden text-[12.5px] text-ink-secondary xl:inline">{formatDateShort(todayISO())} · {company.stateName} ({company.stateCode})</span>}
         actions={
           <>
             <SegmentedControl value={period} onChange={setPeriod} options={[{ value: "today", label: "Today" }, { value: "7d", label: "7 Days" }, { value: "month", label: "This month" }]} />
-            {company.billing.readOnly ? <span className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white opacity-50">New sale</span> : <Link to="/pos" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New sale</Link>}
+            {company.billing.readOnly ? <span className="rounded-lg border border-border bg-surface-subtle px-3.5 py-1.5 text-[12.5px] font-medium text-ink-secondary">New sale</span> : <Link to="/pos" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New sale</Link>}
           </>
         }
       />
@@ -47,20 +47,20 @@ export function DashboardPage() {
           <Kpi label="Sales posted" value={formatINR(data?.kpis.salesPostedTotal ?? 0)} hint={`Retail ${formatINR(data?.kpis.salesRetailTotal ?? 0)} · Wholesale ${formatINR(data?.kpis.salesWholesaleTotal ?? 0)} · ${data?.kpis.salesInvoiceCount ?? 0} invoices`} />
           <Kpi label="Customer receivables" value={formatINR(data?.kpis.customerReceivablesTotal ?? 0)} hint={`As of now · ${data?.kpis.customersWithDueCount ?? 0} customers · credit ${formatINR(data?.kpis.unappliedCustomerCreditTotal ?? 0)}`} />
           <Kpi label="Supplier payables" value={formatINR(data?.kpis.supplierPayablesTotal ?? 0)} hint={`As of now · ${data?.kpis.openPurchaseBillsCount ?? 0} open bills`} />
-          <Kpi label="Net GST position" value={carry ? `ITC carry-forward ${formatINR(Math.abs(net))}` : formatINR(net)} valueClassName={carry ? "text-[#067647]" : ""} hint={gst ? `CGST ${formatINR(gst.outputCgst - gst.inputCgst)} · SGST ${formatINR(gst.outputSgst - gst.inputSgst)} · IGST ${formatINR(gst.outputIgst - gst.inputIgst)}` : "CGST · SGST · IGST"} />
+          <Kpi label="Net GST position" value={carry ? `ITC carry-forward ${formatINR(Math.abs(net))}` : formatINR(net)} valueClassName={carry ? "text-posted" : ""} hint={gst ? `CGST ${formatINR(gst.outputCgst - gst.inputCgst)} · SGST ${formatINR(gst.outputSgst - gst.inputSgst)} · IGST ${formatINR(gst.outputIgst - gst.inputIgst)}` : "CGST · SGST · IGST"} />
         </section>
         <div className="grid items-start gap-5 lg:grid-cols-12">
           <div className="space-y-5 lg:col-span-8">
             <Card className="p-5">
               <h2 className="text-[14px] font-semibold">Sales and collections</h2>
-              <p className="mt-0.5 text-[12px] text-[#757973]">Posted invoices against receipts, {data?.series.length ?? 14} days ending {formatDateShort(data?.toDate)}</p>
+              <p className="mt-0.5 text-[12px] text-ink-muted">Posted invoices against receipts, {data?.series.length ?? 14} days ending {formatDateShort(data?.toDate)}</p>
               <SalesChart series={data?.series ?? []} />
             </Card>
             <Card className="overflow-hidden">
               <div className="border-b border-border px-5 py-3 text-[14px] font-semibold">Recent documents</div>
-              <div className="divide-y divide-[#F0EFE9]">
+              <div className="divide-y divide-border">
                 {(data?.recentDocuments ?? []).map((doc) => (
-                  <Link key={doc.id} to={docHref(doc.docType, doc.id)} className="flex items-center justify-between gap-3 px-5 py-2.5 text-[13px] hover:bg-[#FAF9F6]">
+                  <Link key={doc.id} to={docHref(doc.docType, doc.id)} className="flex items-center justify-between gap-3 px-5 py-2.5 text-[13px] hover:bg-surface-subtle">
                     <span><span className="text-ink-muted">{DOC_LABEL[doc.docType] ?? doc.docType}</span> <span className="font-mono-code text-[12px]">{doc.docNo}</span><div className="text-[11.5px] text-ink-muted">{doc.partyName} · {formatDateShort(doc.docDate)}</div></span>
                     <span className="tabular-nums">{formatINR(doc.amount)}</span>
                   </Link>
@@ -84,10 +84,10 @@ export function DashboardPage() {
               <p className="mt-1 text-[12px] text-ink-secondary">{data?.lotAlerts.expiredCount ?? 0} expired · {data?.lotAlerts.expiringSoonCount ?? 0} expiring soon</p>
               <div className="mt-3 space-y-2">
                 {(data?.lotAlerts.items ?? []).map((lot) => (
-                  <Link key={lot.lotId} to={`/stock?tab=lots&expiryStatus=${lot.status}`} className="block rounded-lg border border-border px-3 py-2 text-[12.5px] hover:bg-[#FAF9F6]">
+                  <Link key={lot.lotId} to={`/stock?tab=lots&expiryStatus=${lot.status}`} className="block rounded-lg border border-border px-3 py-2 text-[12.5px] hover:bg-surface-subtle">
                     <div className="font-medium">{lot.productName}</div>
                     <div className="text-[11.5px] text-ink-muted">{lot.batchNo || "No batch"} · {formatDateShort(lot.expiryDate)} · {formatQty(lot.qtyOnHand)} {lot.unitName}</div>
-                    <div className={lot.status === "expired" ? "text-[#B42318]" : "text-[#9A5B13]"}>{lot.status === "expired" ? "Expired" : "Expiring soon"}</div>
+                    <div className={lot.status === "expired" ? "text-danger" : "text-draft"}>{lot.status === "expired" ? "Expired" : "Expiring soon"}</div>
                   </Link>
                 ))}
               </div>
@@ -146,7 +146,7 @@ function Kpi({ label, value, hint, valueClassName = "" }: { label: string; value
     <Card className="p-4">
       <div className="text-[12px] text-ink-secondary">{label}</div>
       <div className={`mt-1 text-[23px] font-semibold leading-tight tracking-[-0.025em] tabular-nums ${valueClassName}`}>{value}</div>
-      <div className="mt-1 text-[11.5px] text-[#757973]">{hint}</div>
+      <div className="mt-1 text-[11.5px] text-ink-muted">{hint}</div>
     </Card>
   );
 }
@@ -173,8 +173,8 @@ function SalesChart({ series }: { series: Array<{ date: string; salesTotal: numb
           const y = padT + plotH - (step / max) * plotH;
           return (
             <g key={step}>
-              <line x1={padL} y1={y} x2={width - padR} y2={y} stroke="#ECEBE5" strokeWidth="1" />
-              <text x={padL - 8} y={y + 3.5} textAnchor="end" fill="#8A8E88" fontSize="10.5">{axisLabel(step)}</text>
+              <line x1={padL} y1={y} x2={width - padR} y2={y} stroke="var(--border)" strokeWidth="1" />
+              <text x={padL - 8} y={y + 3.5} textAnchor="end" fill="var(--ink-muted)" fontSize="10.5">{axisLabel(step)}</text>
             </g>
           );
         })}
@@ -184,23 +184,23 @@ function SalesChart({ series }: { series: Array<{ date: string; salesTotal: numb
           const cx = padL + index * slot + slot / 2;
           return (
             <g key={point.date} onMouseEnter={() => setHover(index)} onMouseLeave={() => setHover(null)}>
-              <rect x={cx - barW - 1.5} y={padT + plotH - salesH} width={barW} height={salesH} fill={index === series.length - 1 ? "#0F4C3A" : "#1D5E4A"} rx="2.5" />
-              <rect x={cx + 1.5} y={padT + plotH - receiptH} width={barW} height={receiptH} fill="#C8D7D0" rx="2.5" />
-              {index % 2 === 0 ? <text x={cx} y={height - 6} textAnchor="middle" fill="#828681" fontSize="10.5">{axisDay(point.date)}</text> : null}
+              <rect x={cx - barW - 1.5} y={padT + plotH - salesH} width={barW} height={salesH} fill="var(--chart-sales)" rx="2.5" />
+              <rect x={cx + 1.5} y={padT + plotH - receiptH} width={barW} height={receiptH} fill="var(--chart-receipts)" rx="2.5" />
+              {index % 2 === 0 ? <text x={cx} y={height - 6} textAnchor="middle" fill="var(--ink-muted)" fontSize="10.5">{axisDay(point.date)}</text> : null}
             </g>
           );
         })}
       </svg>
       {hover !== null && series[hover] ? (
-        <div className="absolute top-2 left-16 rounded-lg bg-[#161816] px-3 py-2 text-[11.5px] text-white">
+        <div className="absolute top-2 left-16 rounded-lg bg-ink px-3 py-2 text-[11.5px] text-white">
           <div>{formatDateShort(series[hover].date)}</div>
           <div className="tabular-nums">Sales {formatINR(series[hover].salesTotal)}</div>
           <div className="tabular-nums">Receipts {formatINR(series[hover].receiptsTotal)}</div>
         </div>
       ) : null}
       <div className="mt-2 flex gap-4 text-[12px] text-ink-secondary">
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-brand" /> Sales</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-[#C8D7D0]" /> Receipts</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-chart-sales" /> Sales</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-chart-receipts" /> Receipts</span>
       </div>
     </div>
   );
