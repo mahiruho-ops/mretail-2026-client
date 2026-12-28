@@ -20,8 +20,8 @@ export function StatusBadge({ status }: { status: DocStatus | "active" | "inacti
 
 export function DueText({ status, due }: { status: DocStatus; due: number | null }) {
   if (status === "draft" || due === null) return <span className="text-ink-muted">Draft</span>;
-  if (due <= 0.001) return <span className="text-[#136F48]">Settled</span>;
-  return <span className="text-[#9A5B13] tabular-nums">{formatINR(due)}</span>;
+  if (due <= 0.001) return <span className="text-posted">Settled</span>;
+  return <span className="text-draft tabular-nums">{formatINR(due)}</span>;
 }
 
 export function SupplyText({ supply }: { supply: SupplyType | null }) {
@@ -42,9 +42,9 @@ export function SearchBox({ value, onChange, placeholder }: { value: string; onC
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        className="field-input w-full rounded-lg py-1.5 pr-10 pl-3 text-[13px] placeholder:text-[#8C908A]"
+        className="field-input w-full rounded-lg py-1.5 pr-10 pl-3 text-[13px] placeholder:text-ink-muted"
       />
-      <kbd className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded border border-[#E2E1DB] bg-[#F1F1EC] px-1.5 py-0.5 font-mono-code text-[10.5px] text-[#8A8E88]">/</kbd>
+      <kbd className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded border border-border bg-surface-subtle px-1.5 py-0.5 font-mono-code text-[10.5px] text-ink-muted">/</kbd>
     </div>
   );
 }

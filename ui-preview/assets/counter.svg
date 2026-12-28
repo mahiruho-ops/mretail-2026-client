@@ -1,0 +1,183 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 540" fill="none">
+  <title>A shopkeeper at a kirana counter</title>
+  <defs>
+    <clipPath id="window"><path d="M98 116h482v318H98z"/></clipPath>
+    <clipPath id="roof"><path d="M92 63h492l41 80H49z"/></clipPath>
+    <pattern id="slats" width="46" height="80" patternUnits="userSpaceOnUse">
+      <path d="M0 0h46v80H0z" fill="#9b5833"/><path d="M2 0h41v80H2z" fill="#ce8651"/>
+      <path d="M3 0v80" stroke="#e69f63" stroke-width="3"/>
+    </pattern>
+    <g id="jar">
+      <rect x="1" y="5" width="31" height="43" rx="6" fill="#fff4d5"/>
+      <path d="M4 20q7-6 17-1l8-2v25q0 3-4 3H8q-4 0-4-4z" fill="currentColor"/>
+      <rect x="2" width="29" height="7" rx="2" fill="#285469"/>
+      <path d="M7 12v16" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+      <rect x="10" y="24" width="15" height="10" rx="2" fill="#fff9e8"/>
+    </g>
+    <g id="box">
+      <path d="M0 0h28v56H0z" fill="currentColor"/><path d="M21 0h7v56h-7z" fill="#173d53" opacity=".18"/>
+      <path d="M0 9h21v16H0z" fill="#fff6dc"/><path d="M4 15h13m-13 4h8" stroke="currentColor" stroke-width="2"/>
+      <circle cx="10" cy="38" r="6" fill="#fff4cf" opacity=".7"/>
+    </g>
+    <g id="sack">
+      <path d="M3 0h37l-2 7q9 20 3 48H2Q-3 29 5 7Z" fill="currentColor"/>
+      <path d="M4 6h35M3 50h38" stroke="#173d53" stroke-opacity=".25" stroke-width="2"/>
+      <path d="M1 17q20-7 40 0v18q-21 8-40 0z" fill="#fff6dc"/>
+      <path d="M21 32q-2-12 9-13-1 10-9 13m0 0q-10-1-10-10 9 1 10 10" fill="#4c8c72"/>
+    </g>
+    <g id="oil">
+      <path d="M9 4h10v10c0 6 9 6 9 15v36H0V29c0-9 9-9 9-15z" fill="#edac34"/>
+      <path d="M0 33h28v23H0z" fill="currentColor"/><path d="M7 40h15m-15 5h9" stroke="#fff2d4" stroke-width="3"/>
+      <path d="M5 29v27" stroke="#fff" stroke-width="3" opacity=".45"/><rect x="7" width="14" height="7" rx="2" fill="#b84e39"/>
+    </g>
+    <g id="shelf">
+      <path d="M0 0h510v13H0z" fill="#b87d4c"/><path d="M0 0h510v6H0z" fill="#f6d09d"/>
+      <path d="M0 13h510v8H0z" fill="#774831" opacity=".25"/>
+    </g>
+    <g id="flap">
+      <path d="M0 0h48v13a24 22 0 0 1-48 0z" fill="currentColor"/>
+      <path d="M1 1h46" stroke="#193c56" opacity=".15" stroke-width="2"/>
+    </g>
+    <g id="leaf">
+      <path d="M0 0Q-11-38 12-70C36-43 23-12 0 0Z" fill="currentColor"/>
+      <path d="M0 0Q10-26 11-51" stroke="#144d4d" stroke-width="2"/>
+    </g>
+    <g id="plant">
+      <path d="M0 0q-9-77-48-109M-7-3q34-50 55-76M1 2l6-103" stroke="#245948" stroke-width="4"/>
+      <use href="#leaf" transform="translate(-10 -44) rotate(-66)" color="#246052"/>
+      <use href="#leaf" transform="translate(-23 -72) rotate(-38)" color="#468664"/>
+      <use href="#leaf" transform="translate(5 -80) rotate(-7)" color="#35765a"/>
+      <use href="#leaf" transform="translate(8 -45) rotate(19)" color="#76a255"/>
+      <use href="#leaf" transform="translate(26 -42) rotate(41)" color="#30765d"/>
+      <use href="#leaf" transform="translate(0 -13) rotate(-46)" color="#70994c"/>
+      <use href="#leaf" transform="translate(1 -8) rotate(50)" color="#498952"/>
+      <path d="M-37-9h74L27 53q-26 7-54 0z" fill="#c6643d"/>
+      <path d="M-13 55q22-20 20-64h30L27 53q-20 5-40 2" fill="#9b472f"/>
+      <rect x="-41" y="-17" width="82" height="16" rx="4" fill="#ed8958"/>
+      <path d="M-34 3h68" stroke="#873e2b" stroke-width="4"/>
+    </g>
+    <filter id="paper" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".68" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+  </defs>
+
+  <!-- The street behind the counter -->
+  <path d="M66 479C-15 334 23 135 196 58S578 58 638 262q35 118-16 217Z" fill="#deedf3"/>
+  <path d="M9 318h31v-49h39v218H9zm590-45h38v30h28v184h-66z" fill="#c6e0e9"/>
+  <path d="M44 269v-15h20v15m549 4v-11h18v11" fill="#accfdd"/>
+  <path d="M20 341h7m-7 20h7m620-36h7m-7 20h7m-7 20h7" stroke="#a0c8da" stroke-width="10"/>
+  <path d="M37 158q11-3 18 9 1-11 12-14m-44 40q9-4 14 6 3-9 10-9" stroke="#6796ab" stroke-width="3" stroke-linecap="round"/>
+  <ellipse cx="341" cy="495" rx="322" ry="17" fill="#c6dde6"/>
+  <path d="M6 495h668" stroke="#86aab9" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Wooden shopfront and shelves -->
+  <path d="M81 104h518v390H81z" fill="#22628a" stroke="#133e5a" stroke-width="3"/>
+  <path d="M88 135h8v345h-8zm491 0h8v345h-8z" fill="#478bb1"/>
+  <g clip-path="url(#window)">
+    <path d="M98 116h482v318H98z" fill="#e9b880"/>
+    <path d="M110 152h457v260H110z" fill="#b87649"/>
+    <path d="M110 164h457v27H110zm0 88h457v21H110zm0 85h457v18H110z" fill="#804832" opacity=".45"/>
+    <g transform="translate(114 183)">
+      <use href="#sack" color="#e5a330"/><use href="#sack" x="46" color="#ee804a"/>
+      <use href="#box" x="100" color="#76b4a5"/><use href="#box" x="131" color="#76b4a5"/>
+      <use href="#box" x="162" color="#efb540"/><use href="#sack" x="198" color="#e37850"/>
+      <use href="#sack" x="248" color="#e6b038"/><use href="#sack" x="294" color="#e6b038"/>
+      <use href="#jar" x="345" y="8" color="#ab6e47"/><use href="#jar" x="382" y="8" color="#e9ab3f"/>
+      <use href="#jar" x="419" y="8" color="#d07041"/>
+    </g>
+    <use href="#shelf" x="95" y="239"/>
+    <g transform="translate(112 266)">
+      <use href="#jar" y="8" color="#e7b44d"/><use href="#jar" x="37" y="8" color="#c7673e"/>
+      <use href="#jar" x="74" y="8" color="#8c603d"/><use href="#sack" x="113" color="#52998c"/>
+      <use href="#sack" x="159" color="#488ca5"/><use href="#sack" x="205" color="#da6341"/>
+      <use href="#box" x="290" color="#318582"/><use href="#box" x="320" color="#e8bc54"/>
+      <use href="#oil" x="358" y="-9" color="#3b887b"/><use href="#oil" x="390" y="-9" color="#3b887b"/>
+      <use href="#oil" x="422" y="-9" color="#bd5038"/>
+    </g>
+    <use href="#shelf" x="95" y="322"/>
+    <g transform="translate(112 346)">
+      <use href="#box" color="#358e89"/><use href="#box" x="32" color="#d56742"/>
+      <use href="#box" x="64" color="#e2ab41"/><use href="#sack" x="108" color="#3f927f"/>
+      <use href="#sack" x="356" color="#bf5e36"/><use href="#sack" x="404" color="#eaaf32"/>
+    </g>
+    <path d="M310 162h14v241h-14zm134 0h12v241h-12z" fill="#edc189"/>
+    <path d="M98 130h482v48Q557 200 531 178Q509 200 483 178Q461 200 435 178Q413 200 387 178Q365 200 339 178Q317 200 291 178Q269 200 243 178Q221 200 195 178Q173 200 147 178Q125 200 98 178Z" fill="#663b32" opacity=".4"/>
+  </g>
+
+  <!-- Striped canvas awning -->
+  <rect x="87" y="52" width="504" height="21" rx="6" fill="#123e5c"/>
+  <rect x="89" y="54" width="499" height="5" rx="2" fill="#487e9b"/>
+  <g clip-path="url(#roof)">
+    <path d="M48 62h584v82H48z" fill="#fff4d9"/>
+    <path d="M92 62h41l-36 82H49zm82 0h41l-22 82h-48zm82 0h41l-8 82h-48zm82 0h41l6 82h-48zm82 0h41l20 82h-48zm82 0h41l34 82h-48z" fill="#207ba6"/>
+    <path d="M46 62h584v11H46z" fill="#1f4051" opacity=".16"/>
+  </g>
+  <g transform="translate(49 142)">
+    <use href="#flap" color="#14577d"/><use href="#flap" x="48" color="#ffe7bb"/>
+    <use href="#flap" x="96" color="#14577d"/><use href="#flap" x="144" color="#ffe7bb"/>
+    <use href="#flap" x="192" color="#14577d"/><use href="#flap" x="240" color="#ffe7bb"/>
+    <use href="#flap" x="288" color="#14577d"/><use href="#flap" x="336" color="#ffe7bb"/>
+    <use href="#flap" x="384" color="#14577d"/><use href="#flap" x="432" color="#ffe7bb"/>
+    <use href="#flap" x="480" color="#14577d"/><use href="#flap" x="528" color="#ffe7bb"/>
+  </g>
+
+  <!-- Shopkeeper -->
+  <g transform="translate(350 0)">
+    <path d="M-111 408q4-60 24-81 10-11 59-25h55q52 12 63 31 15 29 20 75z" fill="#8fcae3" stroke="#164865" stroke-width="3"/>
+    <path d="m-81 334 4 51 17-28 4 48h-51zm163 3-4 47-19-24-2 45h51z" fill="#4f98be"/>
+    <path d="M-22 277v30l22 33 24-35v-31" fill="#bf6339" stroke="#673b2c" stroke-width="2"/>
+    <path d="M-22 284q16 30 46 8v-16z" fill="#974327"/>
+    <path d="m-24 296-15 12 14 36 15-16 10 12zm49 0 15 13-13 35-16-16-11 12z" fill="#d1ebf5" stroke="#286184" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M0 341v65m29-43h35v23l-18 8-17-8z" stroke="#377da2" stroke-width="2"/>
+    <path d="M34 350v15" stroke="#174567" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="6" cy="352" r="2.3" fill="white"/><circle cx="6" cy="376" r="2.3" fill="white"/>
+    <path d="M-52 228q-14-43 19-52 15-19 52-10 40-2 36 43l-8 44-90-2z" fill="#153747"/>
+    <path d="M-51 215q-8-25 10-33m70-5q21 2 21 27M-20 176q15-10 30-5" stroke="#547281" stroke-width="4" stroke-linecap="round"/>
+    <path d="M-43 232q-18-12-16 8t19 19m85-27q17-12 15 8t-18 19" fill="#d97d4f" stroke="#713928" stroke-width="2.5"/>
+    <path d="M-46 215q0-19 15-25 34 14 58-1 18 4 19 24l-2 40q-2 27-32 39-15 7-33-3-23-12-24-39z" fill="#ed995e" stroke="#673b2c" stroke-width="2.5"/>
+    <path d="M-44 210q8 4 10 39 3 28 27 39 17 5 31-3-26 24-56-3-15-15-12-72" fill="#cc7043"/>
+    <path d="M-47 206q9 1 13-17 18 13 51 0 18-7 26 18l7-11-22-15-55-1-21 13z" fill="#153747"/>
+    <path d="M-32 217q10-7 20-2m24 0q10-5 20 2" stroke="#293b3b" stroke-width="5" stroke-linecap="round"/>
+    <g stroke="#163749" stroke-width="3">
+      <path d="M-41 225q16-4 35 0l1 7q-1 14-17 14-19 0-19-21zm82 0q-16-4-35 0l-1 7q1 14 17 14 19 0 19-21z" fill="#fff8dc" fill-opacity=".3"/>
+      <path d="M-5 228q5-3 10 0m-46-1-6-2m88 2 6-2"/>
+    </g>
+    <path d="M-22 233v2m44-2v2" stroke="#163749" stroke-width="6" stroke-linecap="round"/>
+    <path d="m-1 235-5 13q2 4 10 2" stroke="#a55534" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M-20 264q21 25 40 0z" fill="#fff9e3" stroke="#913d2c" stroke-width="2"/>
+    <path d="M0 255c-12-6-15 5-27 8 10 7 20 3 27-2 7 5 17 9 27 2-12-3-15-14-27-8" fill="#1b3540"/>
+    <path d="M-5 280q6 2 11 0" stroke="#b55c3e" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M-104 384q-11 26 13 29l64-1 9-17-65-11m184-2q12 29-8 30H36l-17-16 62-13" fill="#df8954" stroke="#88462f" stroke-width="2"/>
+    <path d="M70 380l6-17 31 9-3 19z" fill="#bbdfef" stroke="#286184" stroke-width="2"/>
+    <path d="M55 393q-27-15-44-4l-11 10 6 5 10-5-6 14h31q12 0 14-20" fill="#ed995e"/>
+    <path d="m17 404-3 7m11-7-2 7m10-6-1 6" stroke="#b55f38" stroke-width="2" stroke-linecap="round"/>
+  </g>
+
+  <!-- Counter, point of sale and groceries -->
+  <path d="M78 419h518v74H78z" fill="url(#slats)" stroke="#6b4333" stroke-width="3"/>
+  <path d="M77 425h519v10H77z" fill="#623823" opacity=".6"/>
+  <rect x="64" y="412" width="545" height="16" rx="4" fill="#985330" stroke="#73402a" stroke-width="2"/>
+  <rect x="62" y="409" width="549" height="9" rx="4" fill="#f4bf7c"/>
+  <path d="M79 487h517v7H79z" fill="#874832"/>
+  <path d="M241 365h19l10 40h-47l12-7z" fill="#486779" stroke="#193d50" stroke-width="3"/>
+  <rect x="204" y="402" width="79" height="8" rx="3" fill="#193444"/>
+  <g transform="translate(144 294) skewX(9)">
+    <rect x="0" width="150" height="94" rx="8" fill="#122e40"/>
+    <rect x="-5" width="148" height="94" rx="8" fill="#2c5269" stroke="#173749" stroke-width="3"/>
+    <path d="M6 7h126" stroke="#50758b" stroke-width="3" stroke-linecap="round"/>
+    <path d="M10 81h41" stroke="#132e40" stroke-dasharray="3 4" stroke-width="6"/>
+    <rect x="54" y="32" width="28" height="28" rx="6" fill="#52768a"/>
+    <path d="M61 52V41l7 5 7-5v11" stroke="#c2dce7" stroke-linejoin="round" stroke-width="3"/>
+  </g>
+  <path d="M296 402h96v8h-96z" fill="#1b3c50"/><path d="M301 400h87" stroke="#53768a" stroke-width="4" stroke-dasharray="7 2"/>
+  <path d="M494 350q-4-57 25-50t26 49" stroke="#885029" stroke-width="5"/>
+  <path d="M480 331h87l-4 78h-92z" fill="#edae55" stroke="#925a2e" stroke-width="2"/>
+  <path d="m549 332-6 76h21l3-77-9 9z" fill="#be7032"/>
+  <path d="M492 344q3-40 20-37 19 2 18 37" stroke="#91572c" stroke-width="4" stroke-linecap="round"/>
+  <path d="M510 388q-22-1-24-24 21 0 24 24m0 0q-1-28 23-32-2 28-23 32" fill="#fff1c5"/>
+  <use href="#plant" transform="translate(607 443) scale(.94)"/>
+  <use href="#plant" transform="translate(66 456) scale(-.69 .69)"/>
+  <path d="M70 506h65m375 0h86m-333 7h124" stroke="#91b5c4" stroke-width="3" stroke-linecap="round"/>
+  <path d="M80 75h510v417H80z" filter="url(#paper)" opacity=".055" style="mix-blend-mode:multiply"/>
+</svg>

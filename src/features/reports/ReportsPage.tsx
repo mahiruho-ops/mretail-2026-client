@@ -64,10 +64,10 @@ export function ReportsPage() {
       <PageBody>
         <div className="flex flex-wrap gap-1 rounded-lg border border-border bg-white p-1">
           {TABS.map((item) => (
-            <button key={item.id} type="button" className={`rounded-md px-3 py-1.5 text-[13px] font-medium ${tab === item.id ? "bg-brand text-white" : "text-ink-secondary hover:bg-[#F7F7F4]"}`} onClick={() => selectTab(item.id)}>{item.label}</button>
+            <button key={item.id} type="button" className={`rounded-md px-3 py-1.5 text-[13px] font-medium ${tab === item.id ? "bg-white text-ink shadow-[inset_0_-2px_0_var(--brand)]" : "text-ink-secondary hover:bg-surface-subtle"}`} onClick={() => selectTab(item.id)}>{item.label}</button>
           ))}
         </div>
-        {exp?.warning ? <p className="text-[12.5px] text-[#9A5B13]">{exp.warning}</p> : null}
+        {exp?.warning ? <p className="text-[12.5px] text-draft">{exp.warning}</p> : null}
         <div key={companyId}>
           {visited.includes("sales") ? <div hidden={tab !== "sales"} className="space-y-4"><SalesReport active={tab === "sales"} onExport={onExport} /></div> : null}
           {visited.includes("purchases") ? <div hidden={tab !== "purchases"} className="space-y-4"><PurchasesReport active={tab === "purchases"} onExport={onExport} /></div> : null}
@@ -224,13 +224,13 @@ function PaymentBreakdown({ breakdown }: { breakdown: SalesPaymentBreakdown }) {
       <table className="w-full text-[13px]">
         <tbody>
           {breakdown.byMode.map((row) => (
-            <tr key={row.mode} className="border-b border-[#F0EFE9]">
+            <tr key={row.mode} className="border-b border-border">
               <td className="px-5 py-2">{PAYMENT_MODE_LABELS[row.mode]}</td>
               <td className="px-3 py-2 text-right tabular-nums text-ink-secondary">{row.receiptCount}</td>
               <td className="px-5 py-2 text-right tabular-nums">{formatINR(row.amount)}</td>
             </tr>
           ))}
-          <tr className={`border-b border-[#F0EFE9] ${creditMuted ? "text-ink-muted" : ""}`}>
+          <tr className={`border-b border-border ${creditMuted ? "text-ink-muted" : ""}`}>
             <td className="px-5 py-2">Credit applied</td>
             <td className="px-3 py-2 text-right tabular-nums">{breakdown.creditAppliedCount}</td>
             <td className="px-5 py-2 text-right tabular-nums">{formatINR(breakdown.creditAppliedAmount)}</td>
@@ -522,7 +522,7 @@ function PartyCell({ name, gstin }: { name: string; gstin: string | null }) {
 }
 
 function Kpi({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: "danger" | "warn" }) {
-  const color = tone === "danger" ? "text-[#B42318]" : tone === "warn" ? "text-[#9A5B13]" : "text-ink";
+  const color = tone === "danger" ? "text-danger" : tone === "warn" ? "text-draft" : "text-ink";
   return (
     <div className="rounded-xl border border-border bg-white px-3 py-2.5">
       <div className="text-[11.5px] text-ink-muted">{label}</div>
@@ -551,7 +551,7 @@ function FilterSelect({ label, value, onChange, children }: { label: string; val
 }
 
 function Preset({ label, onClick }: { label: string; onClick: () => void }) {
-  return <button type="button" className="rounded-md border border-[#D8D7D0] bg-white px-2.5 py-1 text-[12px] font-medium text-ink-secondary hover:bg-[#FAF9F6]" onClick={onClick}>{label}</button>;
+  return <button type="button" className="rounded-md border border-control-border bg-white px-2.5 py-1 text-[12px] font-medium text-ink-secondary hover:bg-surface-subtle" onClick={onClick}>{label}</button>;
 }
 
 function supplyLabel(supply: SupplyType) {

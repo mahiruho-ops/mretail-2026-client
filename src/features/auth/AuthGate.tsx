@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { Navigate, Outlet, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { getMe } from "../../api/auth";
 import { createCompany, listCompanies } from "../../api/companies";
 import { errorText } from "../../api/http";
 import { CompanyFields, companyPayload, emptyCompanyForm } from "../../components/forms/CompanyFields";
 import { Button, Card, ErrorBanner } from "../../components/ui/ui";
+import { subscribeSubscriptionRequired } from "../../lib/billing-bus";
 import { ShopProvider } from "../../lib/shop-context";
 import { pushToast } from "../../lib/toast-bus";
 
@@ -26,9 +27,29 @@ export function AuthGate() {
   if (companies.data.length === 0) return <ShopOnboardingPage />;
   return (
     <ShopProvider companies={companies.data}>
+      <SubscriptionRecovery />
       <Outlet />
     </ShopProvider>
   );
+}
+
+function SubscriptionRecovery() {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const location = useLocation();
+  useEffect(() => {
+    let last = 0;
+    return subscribeSubscriptionRequired((message) => {
+      const now = Date.now();
+      if (now - last < 2000) return;
+      last = now;
+      void queryClient.invalidateQueries({ queryKey: ["companies"] });
+      void queryClient.invalidateQueries({ queryKey: ["billing"] });
+      pushToast("warning", message);
+      if (location.pathname !== "/billing") navigate("/billing");
+    });
+  }, [location.pathname, navigate, queryClient]);
+  return null;
 }
 
 function BootScreen({ label, onRetry, pending = false }: { label: string; onRetry?: () => void; pending?: boolean }) {
@@ -68,7 +89,7 @@ export function ShopOnboardingPage() {
         <div className="mb-5">
           <div className="font-mono-code text-[12px] text-brand">mRetail</div>
           <h1 className="mt-1 text-[16px] font-semibold tracking-[-0.02em]">Create your first shop</h1>
-          <p className="mt-1 text-[12.5px] text-[#757973]">A shop gets piece, kg, and litre units, plus a built-in Cash customer.</p>
+          <p className="mt-1 text-[12.5px] text-ink-muted">A shop gets piece, kg, and litre units, plus a built-in Cash customer.</p>
         </div>
         <form
           className="space-y-4"

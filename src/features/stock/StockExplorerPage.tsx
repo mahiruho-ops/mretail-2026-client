@@ -43,7 +43,7 @@ function ByProduct() {
   });
   return (
     <Card className="overflow-hidden">
-      <div className="flex flex-wrap gap-2.5 border-b border-[#ECEBE5] bg-[#FAF9F6]/70 p-3.5">
+      <div className="flex flex-wrap gap-2.5 border-b border-border bg-surface-subtle p-3.5">
         <SearchBox value={search} onChange={(value) => filters.patch({ search: value, offset: 0 }, PRODUCT_STOCK_DEFAULTS)} placeholder="Search product or SKU" />
         <Select className="w-auto" value={inStock} onChange={(event) => filters.patch({ inStock: event.target.value, offset: 0 }, PRODUCT_STOCK_DEFAULTS)}>
           <option value="">Stock: Any</option>
@@ -88,7 +88,7 @@ function ByLot() {
   });
   return (
     <Card className="overflow-hidden">
-      <div className="flex flex-wrap gap-2.5 border-b border-[#ECEBE5] bg-[#FAF9F6]/70 p-3.5">
+      <div className="flex flex-wrap gap-2.5 border-b border-border bg-surface-subtle p-3.5">
         <SearchBox value={search} onChange={(value) => filters.patch({ search: value, offset: 0 }, LOT_STOCK_DEFAULTS)} placeholder="Search product, SKU, or batch" />
         <Select className="w-auto" value={inStock} onChange={(event) => filters.patch({ inStock: event.target.value || "all", offset: 0 }, LOT_STOCK_DEFAULTS)}>
           <option value="">Qty: Any</option>

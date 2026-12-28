@@ -1,11 +1,96 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="clear-ledger">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Overview — mretail</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="assets/app.css" />
+  <style>
+    /* Dashboard-only comparison. Keep the shared prototype and its original utilities intact. */
+    .theme-preview {
+      display: flex;
+      margin: 0 12px;
+      padding: 3px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+    }
+    .theme-preview button {
+      flex: 1;
+      padding: 5px 0;
+      font-size: 12px;
+      font-weight: 500;
+      border-radius: 5px;
+      color: var(--ink-secondary);
+    }
+    .theme-preview button[aria-pressed="true"] { background: var(--brand); color: white; }
+
+    html.clear-ledger {
+      --canvas: #F5F7F9;
+      --sidebar: #E8EFF3;
+      --surface-subtle: #F0F4F7;
+      --border: #D9E1E7;
+      --border-strong: #B9C7D1;
+      --control-border: #778797;
+      --ink: #182530;
+      --ink-secondary: #435363;
+      --ink-muted: #586878;
+      --brand: #14577D;
+      --brand-hover: #0E425F;
+      --brand-tint: #E4F1F8;
+      --brand-border: #A4C9DE;
+      --chart-sales: #123955;
+      --chart-receipts: #778FA1;
+
+      body { background: var(--canvas); color: var(--ink); }
+      header { background: rgb(245 247 249 / 90%); }
+      aside, .seg-track, [class~="bg-[#E6E5DF]"] { background: var(--sidebar); }
+      :is([class~="bg-[#FAF9F6]"], [class~="bg-[#F1F1EC]"]:not(aside), [class~="bg-[#F2F2EC]"],
+          [class~="bg-[#E8E7E1]/70"], [class~="bg-[#EFEFE9]"], [class~="bg-[#F3F3EE]"]),
+      :is([class~="hover:bg-[#FAF9F6]"], [class~="hover:bg-[#F2F2EC]"], [class~="hover:bg-[#F3F3EE]"],
+          [class~="hover:bg-[#F4F4EF]"], [class~="hover:bg-[#E8E7E1]/70"]):hover { background: var(--surface-subtle); }
+      :is([class~="bg-[#161816]"], [class~="bg-[#1F2421]"]) { background: var(--ink); }
+      .modal-backdrop { background: rgb(24 37 48 / 35%); }
+      :is(.seg-track, [class~="border-[#E5E4DE]"], [class~="border-[#ECEBE5]"], [class~="border-[#E4E3DD]"],
+          [class~="border-[#E6E5DF]"], [class~="border-[#DFDED7]"], [class~="border-[#EAE9E3]"],
+          [class~="border-[#F0EFE9]"], .modal-card) { border-color: var(--border); }
+      [class~="divide-[#F0EFE9]"] > :not([hidden]) ~ :not([hidden]) { border-color: var(--border); }
+      ::-webkit-scrollbar-thumb { background: var(--control-border); }
+
+      [class~="text-[#161816]"], [class~="hover:text-[#161816]"]:hover, .field-input { color: var(--ink); }
+      :is([class~="text-[#535753]"], [class~="text-[#4E524E]"], [class~="text-[#666A65]"], [class~="text-[#626661]"],
+          [class~="text-[#575B56]"], [class~="text-[#555954]"], [class~="text-[#525651]"], [class~="text-[#5F635E]"],
+          [class~="text-[#3C403C]"], [class~="text-[#3F433F]"], [class~="text-[#2A2D2A]"], thead tr) { color: var(--ink-secondary); }
+      :is([class~="text-[#828681]"], [class~="text-[#757973]"], [class~="text-[#7A7E78]"]:not(tr),
+          [class~="text-[#848882]"], [class~="text-[#777B76]"], [class~="text-[#6B6F6A]"],
+          [class~="text-[#6E726D]"], [class~="text-[#D4D3CB]"]), input::placeholder { color: var(--ink-muted); }
+      :is([class~="text-[#9A5B13]"], [class~="text-[#8A5A17]"]) { color: #824B0E; }
+      [class~="text-[#0F4C3A]"] { color: var(--brand); }
+      [class~="bg-[#0F4C3A]"] { background: var(--brand); }
+      [class~="hover:bg-[#0B3A2C]"]:hover { background: var(--brand-hover); }
+
+      nav a.bg-white, [class~="bg-[#ECF5F1]"] {
+        color: var(--brand);
+        background: var(--brand-tint);
+        border-color: var(--brand);
+      }
+      nav a.bg-white { box-shadow: inset 3px 0 var(--brand); border-color: var(--brand-border); }
+      .seg-btn.active, .doc-tab.bg-white { color: var(--brand); box-shadow: inset 0 -2px var(--brand); }
+      .field-input, [class~="border-[#D8D7D0]"], :is(button, select)[class~="border-[#DCDCD5]"] { border-color: var(--control-border); }
+      .field-input:hover:not(:disabled):not([readonly]), #shop-switcher-select:hover { border-color: var(--ink-secondary); }
+      .field-input:focus, #shop-switcher-select:focus { border-color: var(--brand); box-shadow: none; }
+      :is(input, select, button, a):focus-visible, .field-input:focus { outline: 2px solid var(--brand); outline-offset: 2px; }
+      :is(nav, #lot-alerts-list) a:focus-visible { outline-offset: -2px; }
+
+      .chart-sales { background: var(--chart-sales); }
+      .chart-receipts { background: var(--chart-receipts); }
+      #sales-chart-svg line { stroke: var(--border); }
+      #sales-chart-svg text { fill: var(--ink-muted); }
+      .chart-col:hover rect:first-child { fill: var(--surface-subtle); }
+      #chart-tooltip > div { color: var(--sidebar); border-color: var(--ink-muted); }
+    }
+  </style>
 </head>
 <body class="bg-[#F7F7F4] text-[#161816] min-h-screen flex">
 
@@ -64,11 +149,11 @@
               </div>
               <div class="flex items-center gap-4 text-[12px]">
                 <label class="inline-flex items-center gap-1.5 text-[#4E524E] cursor-pointer select-none">
-                  <span class="w-2.5 h-2.5 rounded-[3px] bg-[#0F4C3A]"></span>
+                  <span class="chart-sales w-2.5 h-2.5 rounded-[3px] bg-[#0F4C3A]"></span>
                   <span>Sales</span>
                 </label>
                 <label class="inline-flex items-center gap-1.5 text-[#4E524E] cursor-pointer select-none">
-                  <span class="w-2.5 h-2.5 rounded-[3px] bg-[#C8D7D0]"></span>
+                  <span class="chart-receipts w-2.5 h-2.5 rounded-[3px] bg-[#C8D7D0]"></span>
                   <span>Receipts</span>
                 </label>
               </div>
@@ -237,6 +322,17 @@
     } = window.MRetail;
 
     document.getElementById('sidebar-root').innerHTML = renderSidebar('dashboard');
+    document.querySelector('#sidebar-root nav').insertAdjacentHTML('afterend', `
+      <div class="theme-preview" role="group" aria-label="Compare dashboard colors">
+        <button type="button" data-theme="original" aria-pressed="false">Original</button>
+        <button type="button" data-theme="clear-ledger" aria-pressed="true">Clear Ledger</button>
+      </div>
+    `);
+    const themeButtons = document.querySelectorAll('.theme-preview button');
+    themeButtons.forEach(button => button.addEventListener('click', () => {
+      document.documentElement.classList.toggle('clear-ledger', button.dataset.theme === 'clear-ledger');
+      themeButtons.forEach(option => option.setAttribute('aria-pressed', String(option === button)));
+    }));
     mountCommandPalette();
 
     const shop = getActiveShop();
@@ -421,8 +517,8 @@
         return `
           <g class="chart-col cursor-pointer" data-idx="${idx}">
             <rect x="${cx - groupW / 2}" y="${padT}" width="${groupW}" height="${plotH}" fill="transparent" class="hover:fill-[#F3F3EE]/80 transition-colors" />
-            <rect x="${cx - barW - 1.5}" y="${ySales}" width="${barW}" height="${hSales}" rx="2.5" fill="${idx === CHART_DATA.length - 1 ? '#0F4C3A' : '#1D5E4A'}" />
-            <rect x="${cx + 1.5}" y="${yRec}" width="${barW}" height="${hRec}" rx="2.5" fill="#C8D7D0" />
+            <rect x="${cx - barW - 1.5}" y="${ySales}" width="${barW}" height="${hSales}" rx="2.5" fill="var(--chart-sales, ${idx === CHART_DATA.length - 1 ? '#0F4C3A' : '#1D5E4A'})" />
+            <rect x="${cx + 1.5}" y="${yRec}" width="${barW}" height="${hRec}" rx="2.5" fill="var(--chart-receipts, #C8D7D0)" />
             ${showLabel ? `<text x="${cx}" y="${H - 6}" text-anchor="middle" fill="#828681" font-size="10.5">${d.day}</text>` : ''}
           </g>
         `;

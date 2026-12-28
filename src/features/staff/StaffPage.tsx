@@ -13,7 +13,8 @@ import { useDebounced } from "../../lib/use-debounced";
 import { SearchBox, StatusBadge } from "../widgets";
 
 export function StaffPage() {
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const debounced = useDebounced(search);
@@ -37,8 +38,8 @@ export function StaffPage() {
       align: "right",
       render: (row) => (
         <div className="flex justify-end gap-1.5">
-          <Button size="sm" onClick={() => setDrawer(row)}>Edit</Button>
-          <Link to={`/sales?staffId=${row.id}`} className="inline-flex items-center rounded-lg border border-[#D8D7D0] bg-white px-2.5 py-1 text-[12px] font-medium hover:bg-[#FAF9F6]">View sales</Link>
+          <Button size="sm" disabled={billingReadOnly} onClick={() => setDrawer(row)}>Edit</Button>
+          <Link to={`/sales?staffId=${row.id}`} className="inline-flex items-center rounded-lg border border-control-border bg-white px-2.5 py-1 text-[12px] font-medium hover:bg-surface-subtle">View sales</Link>
           <ToggleStaff staff={row} onDone={() => queryClient.invalidateQueries({ queryKey: ["staff", companyId] })} />
         </div>
       ),
@@ -47,10 +48,10 @@ export function StaffPage() {
 
   return (
     <>
-      <PageHeader title="Staff" actions={<Button variant="primary" onClick={() => setDrawer("create")}>Add staff</Button>} />
+      <PageHeader title="Staff" actions={<Button variant="primary" disabled={billingReadOnly} onClick={() => setDrawer("create")}>Add staff</Button>} />
       <PageBody>
         <Card className="overflow-hidden">
-          <div className="flex flex-wrap items-center gap-2.5 border-b border-[#ECEBE5] bg-[#FAF9F6]/70 p-3.5">
+          <div className="flex flex-wrap items-center gap-2.5 border-b border-border bg-surface-subtle p-3.5">
             <SearchBox value={search} onChange={(value) => { setSearch(value); setOffset(0); }} placeholder="Search name or phone" />
             <Select value={active} onChange={(event) => { setActive(event.target.value); setOffset(0); }} className="w-auto">
               <option value="true">Active</option>
@@ -78,7 +79,7 @@ export function StaffPage() {
 }
 
 function ToggleStaff({ staff, onDone }: { staff: Staff; onDone: () => void }) {
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
   const mutation = useMutation({
     mutationFn: () => updateStaff(companyId, staff.id, { isActive: !staff.isActive }),
     onSuccess: () => {
@@ -87,11 +88,12 @@ function ToggleStaff({ staff, onDone }: { staff: Staff; onDone: () => void }) {
     },
     onError: (error) => pushToast("error", errorText(error)),
   });
-  return <Button size="sm" onClick={() => mutation.mutate()}>{staff.isActive ? "Deactivate" : "Reactivate"}</Button>;
+  return <Button size="sm" disabled={company.billing.readOnly || mutation.isPending} onClick={() => mutation.mutate()}>{staff.isActive ? "Deactivate" : "Reactivate"}</Button>;
 }
 
 function StaffDrawer({ open, staff, onClose, onSaved }: { open: boolean; staff: Staff | null; onClose: () => void; onSaved: () => Promise<void> }) {
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const [name, setName] = useState(staff?.name ?? "");
   const [phone, setPhone] = useState(staff?.phone ?? "");
   const [active, setActive] = useState(staff?.isActive ?? true);
@@ -122,8 +124,8 @@ function StaffDrawer({ open, staff, onClose, onSaved }: { open: boolean; staff: 
         <Field label="Name"><Input value={name} onChange={(event) => setName(event.target.value)} /></Field>
         <Field label="Phone"><Input value={phone} onChange={(event) => setPhone(event.target.value)} /></Field>
         <Switch checked={active} onChange={setActive} label="Active" />
-        {!active ? <p className="text-[12px] text-[#9A5B13]">Deactivated staff cannot be picked on new sales and will block posting existing drafts assigned to them. Staff are never deleted.</p> : null}
-        <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate()}>Save staff</Button>
+        {!active ? <p className="text-[12px] text-draft">Deactivated staff cannot be picked on new sales and will block posting existing drafts assigned to them. Staff are never deleted.</p> : null}
+        <Button variant="primary" disabled={billingReadOnly || save.isPending} onClick={() => save.mutate()}>Save staff</Button>
       </div>
     </SlideOverDrawer>
   );

@@ -44,7 +44,8 @@ import { DocNo, DueText, Money, SearchBox, StatusBadge, SupplyText } from "../wi
 const PAGE_DEFAULTS = { limit: 25, offset: 0 };
 
 export function PurchaseBillsListPage() {
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const filters = useUrlFilters();
   const search = filters.get("search");
   const debounced = useDebounced(search);
@@ -60,10 +61,10 @@ export function PurchaseBillsListPage() {
   });
   return (
     <>
-      <PageHeader title="Purchase Bills" actions={<Link to="/purchases/new" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New bill</Link>} />
+      <PageHeader title="Purchase Bills" actions={billingReadOnly ? <span className="rounded-lg border border-border bg-surface-subtle px-3.5 py-1.5 text-[12.5px] font-medium text-ink-secondary">New bill</span> : <Link to="/purchases/new" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New bill</Link>} />
       <PageBody>
         <Card className="overflow-hidden">
-          <div className="flex flex-wrap gap-2 border-b border-[#ECEBE5] bg-[#FAF9F6]/70 p-3.5">
+          <div className="flex flex-wrap gap-2 border-b border-border bg-surface-subtle p-3.5">
             <SearchBox value={search} onChange={(value) => filters.patch({ search: value, offset: 0 }, PAGE_DEFAULTS)} placeholder="Search bill no or supplier" />
             <Select className="w-auto" value={status} onChange={(event) => filters.patch({ status: event.target.value, offset: 0 }, PAGE_DEFAULTS)}>
               <option value="">Status</option>
@@ -86,7 +87,7 @@ export function PurchaseBillsListPage() {
               { key: "status", header: "Status", render: (row) => <StatusBadge status={row.status} /> },
               { key: "total", header: "Total", align: "right" as const, render: (row) => <Money value={row.grandTotal} /> },
               { key: "due", header: "Due", align: "right" as const, render: (row) => <DueText status={row.status} due={row.due} /> },
-              { key: "act", header: "", align: "right" as const, render: (row) => row.status === "posted" ? <Link className="text-[12px] font-medium text-brand" to={printHref("purchase-bills", row.id)}>Print</Link> : <Link className="text-[12px] font-medium" to={`/purchases/${row.id}`}>Resume</Link> },
+              { key: "act", header: "", align: "right" as const, render: (row) => row.status === "posted" ? <Link className="text-[12px] font-medium text-brand" to={printHref("purchase-bills", row.id)}>Print</Link> : billingReadOnly ? <span className="text-[12px] text-ink-muted">Resume</span> : <Link className="text-[12px] font-medium" to={`/purchases/${row.id}`}>Resume</Link> },
             ]}
             rows={query.data?.items ?? []}
             rowKey={(row) => row.id}
@@ -180,6 +181,7 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
   const [error, setError] = useState<string | null>(null);
   const [payOpen, setPayOpen] = useState(false);
   const posted = doc?.status === "posted";
+  const locked = posted || company.billing.readOnly;
   const balance = useQuery({
     queryKey: ["supplier-ledger", companyId, supplier?.id],
     queryFn: () => getSupplierBalance(companyId, supplier!.id),
@@ -295,15 +297,15 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
         actions={
           posted && doc ? (
             <>
-              <Link to={printHref("purchase-bills", doc.id)} className="rounded-lg border border-[#D8D7D0] bg-white px-3 py-1.5 text-[12.5px] font-medium">Print</Link>
-              <Button disabled={!dueKnown || due <= 0} onClick={() => setPayOpen(true)}>Record payment</Button>
-              <Link to={`/debit-notes/new?billId=${doc.id}`} className="rounded-lg border border-[#D8D7D0] bg-white px-3 py-1.5 text-[12.5px] font-medium">Debit note</Link>
+              <Link to={printHref("purchase-bills", doc.id)} className="rounded-lg border border-control-border bg-white px-3 py-1.5 text-[12.5px] font-medium">Print</Link>
+              <Button disabled={company.billing.readOnly || !dueKnown || due <= 0} onClick={() => setPayOpen(true)}>Record payment</Button>
+              {company.billing.readOnly ? <span className="rounded-lg border border-border bg-surface-subtle px-3 py-1.5 text-[12.5px] font-medium text-ink-secondary">Debit note</span> : <Link to={`/debit-notes/new?billId=${doc.id}`} className="rounded-lg border border-control-border bg-white px-3 py-1.5 text-[12.5px] font-medium">Debit note</Link>}
             </>
           ) : (
             <>
-              {!isNew ? <Button variant="danger" onClick={() => remove.mutate()}>Delete draft</Button> : null}
-              <Button disabled={save.isPending || discountParsed.invalid || Boolean(paymentError)} onClick={() => save.mutate()}>Save draft</Button>
-              {!isNew ? <Button variant="primary" disabled={discountParsed.invalid || Boolean(paymentError)} onClick={() => post.mutate()}>Post bill</Button> : null}
+              {!isNew ? <Button variant="danger" disabled={company.billing.readOnly} onClick={() => remove.mutate()}>Delete draft</Button> : null}
+              <Button disabled={company.billing.readOnly || save.isPending || discountParsed.invalid || Boolean(paymentError)} onClick={() => save.mutate()}>Save draft</Button>
+              {!isNew ? <Button variant="primary" disabled={company.billing.readOnly || discountParsed.invalid || Boolean(paymentError)} onClick={() => post.mutate()}>Post bill</Button> : null}
             </>
           )
         }
@@ -314,18 +316,18 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
           <div className="space-y-4 lg:col-span-8">
             <Card className="grid gap-3 p-4 sm:grid-cols-2">
               <Field label="Supplier">
-                {posted ? <div className="py-1.5 text-[13px]">{doc?.supplierName}</div> : <PartySelect kind="supplier" value={supplier?.id ?? ""} onChange={setSupplier} />}
+                {locked ? <div className="py-1.5 text-[13px]">{doc?.supplierName ?? supplier?.name}</div> : <PartySelect kind="supplier" value={supplier?.id ?? ""} onChange={setSupplier} />}
               </Field>
-              <Field label="Date"><Input type="date" disabled={posted} value={docDate} onChange={(event) => setDocDate(event.target.value)} /></Field>
+              <Field label="Date"><Input type="date" disabled={locked} value={docDate} onChange={(event) => setDocDate(event.target.value)} /></Field>
               <Field label="Tax mode">
-                <Select disabled={posted} value={taxMode} onChange={(event) => setTaxMode(event.target.value as TaxMode)}>
+                <Select disabled={locked} value={taxMode} onChange={(event) => setTaxMode(event.target.value as TaxMode)}>
                   <option value="exclusive">GST exclusive</option>
                   <option value="inclusive">GST inclusive</option>
                 </Select>
               </Field>
-              <Field label="Note"><Input disabled={posted} value={note} onChange={(event) => setNote(event.target.value)} /></Field>
+              <Field label="Note"><Input disabled={locked} value={note} onChange={(event) => setNote(event.target.value)} /></Field>
             </Card>
-            {!posted ? (
+            {!locked ? (
               <ProductSearch
                 physicalOnly
                 onPick={(product) =>
@@ -338,7 +340,7 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
             ) : null}
             <Card className="overflow-x-auto">
               <table className="w-full text-left text-[12.5px]">
-                <thead className="bg-surface-subtle text-[11px] tracking-[0.04em] text-[#7A7E78] uppercase">
+                <thead className="bg-surface-subtle text-[11px] tracking-[0.04em] text-ink-secondary uppercase">
                   <tr>{["Product", "Unit", "Qty", "Rate", "MRP", "Disc.", "Bill share", "HSN", "GST", "Batch", "Expiry", ""].map((head) => <th key={head} className="px-2 py-2">{head}</th>)}</tr>
                 </thead>
                 <tbody>
@@ -349,40 +351,40 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
                     const mrpCap = roundHalfAway((Number(line.qty) || 0) * mrpValue, 2);
                     const overMrp = line.mrp.trim() !== "" && Number.isFinite(mrpValue) && (preview.lines[index]?.lineTotal ?? 0) > mrpCap;
                     return (
-                      <tr key={line.key} className={`border-t border-[#F0EFE9] ${bad ? "bg-[#FEF3F2]" : ""}`}>
-                        <td className="px-2 py-2">{line.product.name}{overMrp ? <div className="text-[11px] text-[#B42318]">Line total is above MRP {formatINR(mrpCap)}</div> : null}</td>
-                        <td className="px-2 py-2"><Select disabled={posted} value={line.unitId} onChange={(event) => patch(setLines, line.key, { unitId: event.target.value })}>{family.map((unit) => <option key={unit.id} value={unit.id}>{unit.code}</option>)}</Select></td>
-                        <td className="px-2 py-2"><Input disabled={posted} className="w-16" value={line.qty} onChange={(event) => patch(setLines, line.key, { qty: event.target.value })} /></td>
-                        <td className="px-2 py-2"><Input disabled={posted} className="w-20" value={line.rate} onChange={(event) => patch(setLines, line.key, { rate: event.target.value })} /></td>
-                        <td className="px-2 py-2"><Input disabled={posted} className="w-20" placeholder="Optional" value={line.mrp} onChange={(event) => patch(setLines, line.key, { mrp: event.target.value })} /></td>
-                        <td className="px-2 py-2"><Input disabled={posted} className="w-16" value={line.discount} onChange={(event) => patch(setLines, line.key, { discount: event.target.value })} /></td>
+                      <tr key={line.key} className={`border-t border-border ${bad ? "bg-danger-bg" : ""}`}>
+                        <td className="px-2 py-2">{line.product.name}{overMrp ? <div className="text-[11px] text-danger">Line total is above MRP {formatINR(mrpCap)}</div> : null}</td>
+                        <td className="px-2 py-2"><Select disabled={locked} value={line.unitId} onChange={(event) => patch(setLines, line.key, { unitId: event.target.value })}>{family.map((unit) => <option key={unit.id} value={unit.id}>{unit.code}</option>)}</Select></td>
+                        <td className="px-2 py-2"><Input disabled={locked} className="w-16" value={line.qty} onChange={(event) => patch(setLines, line.key, { qty: event.target.value })} /></td>
+                        <td className="px-2 py-2"><Input disabled={locked} className="w-20" value={line.rate} onChange={(event) => patch(setLines, line.key, { rate: event.target.value })} /></td>
+                        <td className="px-2 py-2"><Input disabled={locked} className="w-20" placeholder="Optional" value={line.mrp} onChange={(event) => patch(setLines, line.key, { mrp: event.target.value })} /></td>
+                        <td className="px-2 py-2"><Input disabled={locked} className="w-16" value={line.discount} onChange={(event) => patch(setLines, line.key, { discount: event.target.value })} /></td>
                         <td className="px-2 py-2 text-right tabular-nums">{formatINR(preview.lines[index]?.billDiscountShare ?? 0)}</td>
-                        <td className="px-2 py-2"><Input disabled={posted} className="w-24 font-mono-code" value={line.hsn} onChange={(event) => patch(setLines, line.key, { hsn: event.target.value })} /></td>
-                        <td className="px-2 py-2"><Select disabled={posted} value={line.gstPercent} onChange={(event) => patch(setLines, line.key, { gstPercent: Number(event.target.value) })}>{GST_SLABS.map((slab) => <option key={slab} value={slab}>{slab}</option>)}</Select></td>
-                        <td className="px-2 py-2">{line.product.trackBatch ? <Input disabled={posted} className="w-20 font-mono-code" value={line.batchNo} onChange={(event) => patch(setLines, line.key, { batchNo: event.target.value })} /> : "—"}</td>
-                        <td className="px-2 py-2">{line.product.trackExpiry ? <Input disabled={posted} type="date" value={line.expiryDate} onChange={(event) => patch(setLines, line.key, { expiryDate: event.target.value })} /> : "—"}</td>
-                        <td className="px-2 py-2">{posted ? null : <Button size="sm" onClick={() => setLines((rows) => rows.filter((row) => row.key !== line.key))}>Remove</Button>}</td>
+                        <td className="px-2 py-2"><Input disabled={locked} className="w-24 font-mono-code" value={line.hsn} onChange={(event) => patch(setLines, line.key, { hsn: event.target.value })} /></td>
+                        <td className="px-2 py-2"><Select disabled={locked} value={line.gstPercent} onChange={(event) => patch(setLines, line.key, { gstPercent: Number(event.target.value) })}>{GST_SLABS.map((slab) => <option key={slab} value={slab}>{slab}</option>)}</Select></td>
+                        <td className="px-2 py-2">{line.product.trackBatch ? <Input disabled={locked} className="w-20 font-mono-code" value={line.batchNo} onChange={(event) => patch(setLines, line.key, { batchNo: event.target.value })} /> : "—"}</td>
+                        <td className="px-2 py-2">{line.product.trackExpiry ? <Input disabled={locked} type="date" value={line.expiryDate} onChange={(event) => patch(setLines, line.key, { expiryDate: event.target.value })} /> : "—"}</td>
+                        <td className="px-2 py-2">{locked ? null : <Button size="sm" onClick={() => setLines((rows) => rows.filter((row) => row.key !== line.key))}>Remove</Button>}</td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
-              {expiredRows.length ? <p className="px-3 py-2 text-[12px] text-[#B42318]">Highlighted rows expire before the bill date. Purchase bills cannot buy expired stock.</p> : null}
+              {expiredRows.length ? <p className="px-3 py-2 text-[12px] text-danger">Highlighted rows expire before the bill date. Purchase bills cannot buy expired stock.</p> : null}
             </Card>
           </div>
           <Card className="space-y-2 p-4 text-[13px] lg:col-span-4">
             <div className="flex justify-between"><span>Supply</span><SupplyText supply={posted ? doc?.supplyType ?? supply : supply} /></div>
             <Field label="Bill discount" hint="Rupees, or a percent of the total after line discounts.">
               <div className="flex gap-1">
-                <Input disabled={posted} value={discountMode === "pct" ? discountPct : billDiscount} onChange={(event) => (discountMode === "pct" ? setDiscountPct(event.target.value) : setBillDiscount(event.target.value))} />
-                <div className="flex rounded-lg border border-[#D8D7D0] p-0.5 text-[12px]">
-                  <button type="button" disabled={posted} className={`rounded-md px-2 ${discountMode === "inr" ? "bg-brand text-white" : ""}`} onClick={() => { setBillDiscount(rupeeDiscount.toFixed(2)); setDiscountMode("inr"); }}>₹</button>
-                  <button type="button" disabled={posted} className={`rounded-md px-2 ${discountMode === "pct" ? "bg-brand text-white" : ""}`} onClick={() => { setDiscountPct(subtotal > 0 ? String(moneyNumber((rupeeDiscount / subtotal) * 100)) : "0"); setDiscountMode("pct"); }}>%</button>
+                <Input disabled={locked} value={discountMode === "pct" ? discountPct : billDiscount} onChange={(event) => (discountMode === "pct" ? setDiscountPct(event.target.value) : setBillDiscount(event.target.value))} />
+                <div className="flex rounded-lg border border-control-border p-0.5 text-[12px]">
+                  <button type="button" disabled={locked} className={`rounded-md px-2 ${discountMode === "inr" ? "bg-white text-ink shadow-[inset_0_-2px_0_var(--brand)]" : ""}`} onClick={() => { setBillDiscount(rupeeDiscount.toFixed(2)); setDiscountMode("inr"); }}>₹</button>
+                  <button type="button" disabled={locked} className={`rounded-md px-2 ${discountMode === "pct" ? "bg-white text-ink shadow-[inset_0_-2px_0_var(--brand)]" : ""}`} onClick={() => { setDiscountPct(subtotal > 0 ? String(moneyNumber((rupeeDiscount / subtotal) * 100)) : "0"); setDiscountMode("pct"); }}>%</button>
                 </div>
               </div>
             </Field>
-            {discountParsed.invalid ? <p className="text-[12px] text-[#B42318]">Bill discount cannot be negative</p> : null}
-            {preview.billDiscountOver ? <p className="text-[12px] text-[#B42318]">Bill discount cannot exceed {formatINR(preview.subtotalAfterLineDiscount)}.</p> : null}
+            {discountParsed.invalid ? <p className="text-[12px] text-danger">Bill discount cannot be negative</p> : null}
+            {preview.billDiscountOver ? <p className="text-[12px] text-danger">Bill discount cannot exceed {formatINR(preview.subtotalAfterLineDiscount)}.</p> : null}
             {rupeeDiscount > 0 ? <div className="flex justify-between"><span>Bill discount</span><Money value={rupeeDiscount} /></div> : null}
             <div className="flex justify-between"><span>Taxable</span><Money value={posted ? doc?.taxableTotal ?? 0 : preview.taxableTotal} /></div>
             <div className="flex justify-between"><span>{(posted ? doc?.supplyType : supply) === "inter" ? "IGST" : "CGST + SGST"}</span><Money value={posted ? (doc?.cgstTotal ?? 0) + (doc?.sgstTotal ?? 0) + (doc?.igstTotal ?? 0) : preview.cgstTotal + preview.sgstTotal + preview.igstTotal} /></div>
@@ -390,9 +392,9 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
             <div className="flex justify-between text-[16px] font-semibold"><span>Grand total</span><Money value={posted ? doc?.grandTotal ?? 0 : preview.grandTotal} /></div>
             {posted ? <div className="flex justify-between"><span>Due</span><Money value={due} /></div> : null}
             <Field label="Apply supplier credit" hint={`Available ${formatINR(balance.data?.unappliedCredit ?? 0)}`}>
-              <Input disabled={posted} value={credit} onChange={(event) => setCredit(event.target.value)} />
+              <Input disabled={locked} value={credit} onChange={(event) => setCredit(event.target.value)} />
             </Field>
-            {!posted ? (
+            {!locked ? (
               <div className="space-y-2">
                 <div className="text-[12px] font-medium text-ink-secondary">Draft payments</div>
                 {pays.map((pay) => {
@@ -406,11 +408,11 @@ function PurchaseBillEditor({ doc, supplier: initialSupplier, products }: { doc:
                         <Button size="sm" onClick={() => setPays((rows) => rows.filter((row) => row.key !== pay.key))}>×</Button>
                       </div>
                       {pay.mode !== "cash" ? <PaymentDetailInputs mode={pay.mode} fields={pay} onChange={(fields) => setPays((rows) => rows.map((row) => row.key === pay.key ? { ...row, ...fields } : row))} /> : null}
-                      {detailError ? <p className="text-[12px] text-[#B42318]">{detailError}</p> : null}
+                      {detailError ? <p className="text-[12px] text-danger">{detailError}</p> : null}
                     </div>
                   );
                 })}
-                <Button size="sm" onClick={() => setPays((rows) => [...rows, { key: crypto.randomUUID(), mode: "cash", amount: "", note: "", ...emptyPaymentDetails() }])}>Add payment</Button>
+                <Button size="sm" disabled={company.billing.readOnly} onClick={() => setPays((rows) => [...rows, { key: crypto.randomUUID(), mode: "cash", amount: "", note: "", ...emptyPaymentDetails() }])}>Add payment</Button>
               </div>
             ) : null}
           </Card>
@@ -494,7 +496,8 @@ function patch<T extends { key: string }>(setRows: (updater: (rows: T[]) => T[])
 }
 
 export function PaymentsPage() {
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const filters = useUrlFilters();
   const status = filters.get("status");
   const limit = filters.getNumber("limit", 25);
@@ -507,10 +510,10 @@ export function PaymentsPage() {
   const chosen = payable.find((bill) => bill.id === billId);
   return (
     <>
-      <PageHeader title="Payments" actions={<Button variant="primary" onClick={() => setOpen(true)}>Record payment</Button>} />
+      <PageHeader title="Payments" actions={<Button variant="primary" disabled={billingReadOnly} onClick={() => setOpen(true)}>Record payment</Button>} />
       <PageBody>
         <Card className="overflow-hidden">
-          <div className="border-b bg-[#FAF9F6]/70 p-3.5">
+          <div className="border-b bg-surface-subtle p-3.5">
             <Select className="w-auto" value={status} onChange={(event) => filters.patch({ status: event.target.value, offset: 0 }, PAGE_DEFAULTS)}>
               <option value="">All</option>
               <option value="draft">Draft</option>
@@ -566,11 +569,13 @@ function PostDraft({ id, kind }: { id: string; kind: "payment" }) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [kind === "payment" ? "payments" : "receipts", companyId] }),
     onError: (error) => pushToast("error", errorText(error)),
   });
-  return <Button size="sm" onClick={() => mutation.mutate()}>Post</Button>;
+  const billingReadOnly = useShop().company.billing.readOnly;
+  return <Button size="sm" disabled={billingReadOnly} onClick={() => mutation.mutate()}>Post</Button>;
 }
 
 export function DebitNotesPage() {
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const filters = useUrlFilters();
   const status = filters.get("status");
   const limit = filters.getNumber("limit", 25);
@@ -578,10 +583,10 @@ export function DebitNotesPage() {
   const query = useQuery({ queryKey: ["debit-notes", companyId, status, limit, offset], queryFn: () => listDebitNotes(companyId, { status: status || undefined, limit, offset }) });
   return (
     <>
-      <PageHeader title="Debit Notes" actions={<Link to="/debit-notes/new" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New debit note</Link>} />
+      <PageHeader title="Debit Notes" actions={billingReadOnly ? <span className="rounded-lg border border-border bg-surface-subtle px-3.5 py-1.5 text-[12.5px] font-medium text-ink-secondary">New debit note</span> : <Link to="/debit-notes/new" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New debit note</Link>} />
       <PageBody>
         <Card className="overflow-hidden">
-          <div className="border-b bg-[#FAF9F6]/70 p-3.5">
+          <div className="border-b bg-surface-subtle p-3.5">
             <Select className="w-auto" value={status} onChange={(event) => filters.patch({ status: event.target.value, offset: 0 }, PAGE_DEFAULTS)}><option value="">All</option><option value="draft">Draft</option><option value="posted">Posted</option></Select>
           </div>
           <DataTable
@@ -592,7 +597,7 @@ export function DebitNotesPage() {
               { key: "supplier", header: "Supplier", render: (row) => row.supplierName },
               { key: "total", header: "Total", align: "right" as const, render: (row) => <Money value={row.grandTotal} /> },
               { key: "status", header: "Status", render: (row) => <StatusBadge status={row.status} /> },
-              { key: "act", header: "", align: "right" as const, render: (row) => row.status === "posted" ? <Link to={printHref("debit-notes", row.id)} className="text-[12px] text-brand">Print</Link> : <Link className="text-[12px] font-medium" to={`/debit-notes/${row.id}`}>Resume</Link> },
+              { key: "act", header: "", align: "right" as const, render: (row) => row.status === "posted" ? <Link to={printHref("debit-notes", row.id)} className="text-[12px] text-brand">Print</Link> : billingReadOnly ? <span className="text-[12px] text-ink-muted">Resume</span> : <Link className="text-[12px] font-medium" to={`/debit-notes/${row.id}`}>Resume</Link> },
             ]}
             rows={query.data?.items ?? []}
             rowKey={(row) => row.id}
@@ -663,7 +668,7 @@ function DebitNotePosted({ note }: { note: DebitNote }) {
         title={note.docNo || "Debit note"}
         backTo="/debit-notes"
         meta={<StatusBadge status={note.status} />}
-        actions={<Link to={printHref("debit-notes", note.id)} className="rounded-lg border border-[#D8D7D0] bg-white px-3 py-1.5 text-[12.5px] font-medium">Print</Link>}
+        actions={<Link to={printHref("debit-notes", note.id)} className="rounded-lg border border-control-border bg-white px-3 py-1.5 text-[12.5px] font-medium">Print</Link>}
       />
       <PageBody>
         <p className="text-[13px]">Against {note.purchaseBillDocNo} · {note.supplierName}</p>
@@ -709,7 +714,8 @@ function DebitNoteForm({
 }) {
   const isNew = !note;
   const navigate = useNavigate();
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const queryClient = useQueryClient();
   const [docDate, setDocDate] = useState(note?.docDate ?? todayISO());
   const [text, setText] = useState(note?.note ?? "");
@@ -758,9 +764,9 @@ function DebitNoteForm({
         meta={note ? <StatusBadge status={note.status} /> : null}
         actions={
           <>
-            {!isNew ? <Button variant="danger" onClick={() => remove.mutate()}>Delete</Button> : null}
-            <Button disabled={save.isPending} onClick={() => save.mutate()}>Save draft</Button>
-            {!isNew ? <Button variant="primary" disabled={post.isPending} onClick={() => post.mutate()}>Post</Button> : null}
+            {!isNew ? <Button variant="danger" disabled={billingReadOnly} onClick={() => remove.mutate()}>Delete</Button> : null}
+            <Button disabled={billingReadOnly || save.isPending} onClick={() => save.mutate()}>Save draft</Button>
+            {!isNew ? <Button variant="primary" disabled={billingReadOnly || post.isPending} onClick={() => post.mutate()}>Post</Button> : null}
           </>
         }
       />
@@ -768,27 +774,27 @@ function DebitNoteForm({
         <ErrorBanner message={error} />
         {isNew ? <BillPicker bills={bills} capped={capped} value={billId} onChange={onBillChange} /> : <p className="text-[13px]">Against {note.purchaseBillDocNo} · {note.supplierName}</p>}
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Date"><Input type="date" value={docDate} onChange={(event) => setDocDate(event.target.value)} /></Field>
-          <Field label="Note"><Input value={text} onChange={(event) => setText(event.target.value)} /></Field>
+          <Field label="Date"><Input type="date" disabled={billingReadOnly} value={docDate} onChange={(event) => setDocDate(event.target.value)} /></Field>
+          <Field label="Note"><Input disabled={billingReadOnly} value={text} onChange={(event) => setText(event.target.value)} /></Field>
         </div>
-        <Card className="divide-y divide-[#F0EFE9]">
+        <Card className="divide-y divide-border">
           {lines.map((line) => (
             <div key={line.purchaseLineId} className="grid gap-2 p-3 md:grid-cols-[1fr_160px_140px]">
               <div>
                 <div className="font-medium">{line.name}</div>
                 <div className="text-[12px] text-ink-muted">Billed qty {formatQty(line.maxQty)} · line value {formatINR(line.lineValue)}</div>
               </div>
-              <Select value={line.mode} onChange={(event) => setLines((rows) => rows.map((row) => row.purchaseLineId === line.purchaseLineId ? { ...row, mode: event.target.value as NoteLine["mode"] } : row))}>
+              <Select disabled={billingReadOnly} value={line.mode} onChange={(event) => setLines((rows) => rows.map((row) => row.purchaseLineId === line.purchaseLineId ? { ...row, mode: event.target.value as NoteLine["mode"] } : row))}>
                 <option value="return">Goods return</option>
                 <option value="cut">Price / tax cut</option>
               </Select>
               {line.mode === "return"
-                ? <Input value={line.qty} onChange={(event) => setLines((rows) => rows.map((row) => row.purchaseLineId === line.purchaseLineId ? { ...row, qty: event.target.value } : row))} placeholder="Qty" />
-                : <Input value={line.amount} onChange={(event) => setLines((rows) => rows.map((row) => row.purchaseLineId === line.purchaseLineId ? { ...row, amount: event.target.value } : row))} placeholder="Amount" />}
+                ? <Input disabled={billingReadOnly} value={line.qty} onChange={(event) => setLines((rows) => rows.map((row) => row.purchaseLineId === line.purchaseLineId ? { ...row, qty: event.target.value } : row))} placeholder="Qty" />
+                : <Input disabled={billingReadOnly} value={line.amount} onChange={(event) => setLines((rows) => rows.map((row) => row.purchaseLineId === line.purchaseLineId ? { ...row, amount: event.target.value } : row))} placeholder="Amount" />}
             </div>
           ))}
         </Card>
-        <p className="text-[12px] text-[#757973]">Goods return (qty above 0) reduces the lot. A price or tax cut uses qty 0 and an amount, and does not move stock. Qty cannot pass the billed quantity, and the cut cannot pass the line value.</p>
+        <p className="text-[12px] text-ink-muted">Goods return (qty above 0) reduces the lot. A price or tax cut uses qty 0 and an amount, and does not move stock. Qty cannot pass the billed quantity, and the cut cannot pass the line value.</p>
       </PageBody>
     </>
   );

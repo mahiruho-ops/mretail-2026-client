@@ -19,7 +19,8 @@ import { DocNo, Mono, StatusBadge } from "../widgets";
 const OPENING_DEFAULTS = { limit: 25, offset: 0 };
 
 export function OpeningStocksListPage() {
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
+  const billingReadOnly = company.billing.readOnly;
   const filters = useUrlFilters();
   const status = filters.get("status");
   const limit = filters.getNumber("limit", 25);
@@ -30,10 +31,10 @@ export function OpeningStocksListPage() {
   });
   return (
     <>
-      <PageHeader title="Opening Stock" actions={<Link to="/opening-stocks/new" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New entry</Link>} />
+      <PageHeader title="Opening Stock" actions={billingReadOnly ? <span className="rounded-lg border border-border bg-surface-subtle px-3.5 py-1.5 text-[12.5px] font-medium text-ink-secondary">New entry</span> : <Link to="/opening-stocks/new" className="rounded-lg bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-white">New entry</Link>} />
       <PageBody>
         <Card className="overflow-hidden">
-          <div className="border-b border-[#ECEBE5] bg-[#FAF9F6]/70 p-3.5">
+          <div className="border-b border-border bg-surface-subtle p-3.5">
             <Select className="w-auto" value={status} onChange={(event) => filters.patch({ status: event.target.value, offset: 0 }, OPENING_DEFAULTS)}>
               <option value="">All</option>
               <option value="draft">Draft</option>
@@ -104,7 +105,7 @@ function OpeningStockWait({ title, label, message }: { title: string; label?: st
 function OpeningStockEditor({ doc, products }: { doc: OpeningStock | null; products: Map<string, Product> }) {
   const isNew = !doc;
   const navigate = useNavigate();
-  const { companyId } = useShop();
+  const { companyId, company } = useShop();
   const queryClient = useQueryClient();
   const units = useQuery({ queryKey: ["units", companyId], queryFn: () => listUnits(companyId) });
   const [docDate, setDocDate] = useState(doc?.docDate ?? todayISO());
@@ -124,7 +125,8 @@ function OpeningStockEditor({ doc, products }: { doc: OpeningStock | null; produ
     })),
   );
   const [error, setError] = useState<string | null>(null);
-  const posted = doc?.status === "posted";
+  const postedDoc = doc?.status === "posted";
+  const posted = postedDoc || company.billing.readOnly;
 
   function addProduct(product: Product) {
     setLines((current) => [
@@ -218,7 +220,7 @@ function OpeningStockEditor({ doc, products }: { doc: OpeningStock | null; produ
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-[13px]">
-              <thead className="bg-surface-subtle text-[11px] tracking-[0.04em] text-[#7A7E78] uppercase">
+              <thead className="bg-surface-subtle text-[11px] tracking-[0.04em] text-ink-secondary uppercase">
                 <tr>
                   {["Product", "Unit", "Qty", "Base qty", "Cost", "MRP", "HSN", "GST", "Batch", "Expiry", ""].map((head) => <th key={head} className="px-3 py-2">{head}</th>)}
                 </tr>
@@ -232,7 +234,7 @@ function OpeningStockEditor({ doc, products }: { doc: OpeningStock | null; produ
                   const mrp = Number(line.mrp);
                   const costOver = line.mrp.trim() !== "" && Number.isFinite(cost) && Number.isFinite(mrp) && cost > mrp;
                   return (
-                    <tr key={line.key} className="border-t border-[#F0EFE9]">
+                    <tr key={line.key} className="border-t border-border">
                       <td className="px-3 py-2"><div className="font-medium">{product.name}</div><Mono>{product.sku}</Mono></td>
                       <td className="px-3 py-2">
                         <Select disabled={posted} value={line.unitId} onChange={(event) => setLines((rows) => rows.map((row) => row.key === line.key ? { ...row, unitId: event.target.value } : row))}>
@@ -243,7 +245,7 @@ function OpeningStockEditor({ doc, products }: { doc: OpeningStock | null; produ
                       <td className="px-3 py-2 tabular-nums">{formatQty(Number(line.qty || 0) * factor)}</td>
                       <td className="px-3 py-2">
                         <Input disabled={posted} className="w-24" value={line.unitCost} onChange={(event) => setLines((rows) => rows.map((row) => row.key === line.key ? { ...row, unitCost: event.target.value } : row))} />
-                        {costOver ? <div className="mt-1 text-[11px] text-[#B42318]">Cost is above MRP</div> : null}
+                        {costOver ? <div className="mt-1 text-[11px] text-danger">Cost is above MRP</div> : null}
                       </td>
                       <td className="px-3 py-2"><Input disabled={posted} className="w-24" placeholder="Optional" value={line.mrp} onChange={(event) => setLines((rows) => rows.map((row) => row.key === line.key ? { ...row, mrp: event.target.value } : row))} /></td>
                       <td className="px-3 py-2"><Input disabled={posted} className="w-24 font-mono-code" value={line.hsn} onChange={(event) => setLines((rows) => rows.map((row) => row.key === line.key ? { ...row, hsn: event.target.value } : row))} /></td>
@@ -262,7 +264,7 @@ function OpeningStockEditor({ doc, products }: { doc: OpeningStock | null; produ
             </table>
           </div>
         </Card>
-        {posted && doc ? (
+        {postedDoc && doc ? (
           <Card className="overflow-hidden">
             <div className="border-b border-border px-4 py-3 text-[13px] font-medium">Lots created</div>
             <DataTable

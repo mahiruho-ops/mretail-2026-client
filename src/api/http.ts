@@ -1,3 +1,4 @@
+import { emitSubscriptionRequired } from "../lib/billing-bus";
 import { pushToast } from "../lib/toast-bus";
 
 const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:4000/mretail/api";
@@ -6,12 +7,14 @@ const AUTH_UI_URL = import.meta.env.VITE_AUTH_UI_URL || "http://localhost:3000";
 export class ApiError extends Error {
   status: number;
   messages: string[];
+  code?: string;
 
-  constructor(status: number, messages: string[]) {
+  constructor(status: number, messages: string[], code?: string) {
     super(messages[0] ?? `Request failed (${status})`);
     this.name = "ApiError";
     this.status = status;
     this.messages = messages;
+    this.code = code;
   }
 }
 
@@ -72,6 +75,19 @@ function messagesFromBody(body: unknown): string[] {
   return ["Request failed"];
 }
 
+function codeFromBody(body: unknown): string | undefined {
+  if (!body || typeof body !== "object") return undefined;
+  const code = (body as { code?: unknown }).code;
+  return typeof code === "string" && code.trim() ? code : undefined;
+}
+
+function apiError(status: number, body: unknown): ApiError {
+  const messages = messagesFromBody(body);
+  const code = codeFromBody(body);
+  if (status === 402 && code === "SUBSCRIPTION_REQUIRED") emitSubscriptionRequired(messages.join(" "));
+  return new ApiError(status, messages, code);
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
@@ -90,7 +106,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const text = await response.text();
   const body = text ? (JSON.parse(text) as unknown) : null;
   if (!response.ok) {
-    throw new ApiError(response.status, messagesFromBody(body));
+    throw apiError(response.status, body);
   }
   return body as T;
 }
@@ -123,7 +139,7 @@ export async function apiBlob(path: string): Promise<Blob | null> {
         body = null;
       }
     }
-    throw new ApiError(response.status, messagesFromBody(body));
+    throw apiError(response.status, body);
   }
   return response.blob();
 }
@@ -142,7 +158,7 @@ export async function apiDownload(path: string, fallbackName: string): Promise<s
         body = null;
       }
     }
-    throw new ApiError(response.status, messagesFromBody(body));
+    throw apiError(response.status, body);
   }
   const blob = await response.blob();
   const name = filenameFromDisposition(response.headers.get("Content-Disposition")) ?? fallbackName;
