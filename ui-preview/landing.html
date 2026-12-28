@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mRetail — GST billing and stock tracking for Indian businesses</title>
+  <meta name="description" content="Create GST invoices, manage stock by batch and expiry, and track customer and supplier balances with mRetail.">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap">
+  <link rel="stylesheet" href="assets/landing.css">
+</head>
+<body id="top">
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="shop" viewBox="0 0 40 40">
+      <path d="M5 17h30v16q0 4-4 4H9q-4 0-4-4z" fill="currentColor"/>
+      <path d="M2 14 7 4h26l5 10q0 9-9 4-5 5-9 0-5 5-9 0-9 5-9-4Z" fill="currentColor" stroke="white" stroke-width="2"/>
+      <path d="M13 14l2-9m12 9-2-9M12 31v-7q4-3 8 2 4-5 8-2v7" stroke="white" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+    </symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+    <symbol id="tick" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4M8 21h8"/></symbol>
+    <symbol id="bill" viewBox="0 0 24 24"><path d="M4 22V2l4 2 4-2 4 2 4-2v20l-4-2-4 2-4-2z"/><path d="M9 8h6m-6 3h6m-5-3c5 0 5 5 0 5l4 4"/></symbol>
+    <symbol id="box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zm0 20V12m9-5-9 5-9-5m4.5-2.5 9 5v4"/></symbol>
+    <symbol id="wallet" viewBox="0 0 24 24"><path d="M19 8V4q0-2-2-1L5 6q-2 0-2 3v10q0 2 2 2h14q2 0 2-2V9q0-1-2-1H4m17 4h-5a2.5 2.5 0 0 0 0 5h5"/></symbol>
+    <symbol id="report" viewBox="0 0 24 24"><path d="M3 3v18h19M8 17v-5m5 5V9m5 8V4"/></symbol>
+    <symbol id="store" viewBox="0 0 24 24"><path d="M4 12v9h16v-9m-11 9v-6h6v6M2 9l3-6h14l3 6a3 3 0 0 1-5 2 3 3 0 0 1-5 0 3 3 0 0 1-5 0 3 3 0 0 1-5-2Z"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></symbol>
+    <symbol id="scissors" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 12 12M8 16 20 4"/></symbol>
+    <symbol id="truck" viewBox="0 0 24 24"><path d="M4 17H2V5h12v12H8m6-9h4l4 5v4h-2m-6 0h2"/><circle cx="6" cy="17" r="2"/><circle cx="18" cy="17" r="2"/></symbol>
+    <symbol id="shops" viewBox="0 0 24 24"><path d="M3 21V3h11v18m0-13h7v13H2M7 7h3m-3 4h3m-3 4h3m7-3h1m-1 4h1"/></symbol>
+  </svg>
+  <a href="#main" class="skip">Skip to content</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="#top" aria-label="mRetail home"><svg aria-hidden="true"><use href="#shop"/></svg>mRetail</a>
+      <nav id="links" aria-label="Main navigation">
+        <a href="#features">Features</a>
+        <a href="#businesses">Who it’s for</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#faq">FAQs</a>
+      </nav>
+      <!-- Preview only. The app handles sign-in, shop setup and trial eligibility. -->
+      <div class="actions">
+        <a class="login" href="/">Sign in</a>
+        <a class="button small" href="/">Start free trial <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+        <button id="nav-toggle" aria-expanded="false" aria-controls="links" aria-label="Navigation menu"><svg class="icon" aria-hidden="true"><use href="#menu"/></svg></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="wrap hero-layout">
+        <div class="intro">
+          <p class="eyebrow"><svg width="24" height="16" viewBox="0 0 24 16" aria-hidden="true"><rect width="24" height="16" fill="white"/><path fill="#ff943b" d="M0 0h24v5.33H0z"/><path fill="#19844c" d="M0 10.67h24V16H0z"/><circle cx="12" cy="8" r="2" stroke="#224493" fill="none"/><circle cx="12" cy="8" r=".7" fill="#224493"/></svg> Built for Indian businesses</p>
+          <h1>GST billing &amp;<br>stock tracking,<br><span>made simple.</span></h1>
+          <p class="lead">Create GST invoices, track batches and expiry dates, and see what customers owe you. All in one place.</p>
+          <div class="cta">
+            <a class="button" href="/">Start free trial <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+            <a class="button secondary" href="index.html"><svg class="icon" aria-hidden="true"><use href="#monitor"/></svg> Explore demo</a>
+          </div>
+          <p class="assurance"><svg class="icon" aria-hidden="true"><use href="#check"/></svg>No payment details needed <span>·</span> No auto-debit</p>
+        </div>
+        <div class="scene" role="img" aria-label="An Indian shopkeeper at his counter. Example: a ₹1,240 UPI payment recorded and stock updated.">
+          <img src="assets/counter.svg" width="680" height="540" alt="" fetchpriority="high">
+          <div class="ticket stock">
+            <span class="tile"><svg class="icon"><use href="#box"/></svg></span>
+            <div><strong>Stock updated</strong><small>Basmati Rice · 24 kg left</small></div>
+          </div>
+          <div class="ticket payment">
+            <span class="tile"><svg class="icon"><use href="#tick"/></svg></span>
+            <div><small>Payment received</small><strong>₹1,240.00 <b>UPI</b></strong></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" aria-label="Features">
+      <div class="wrap feature-row">
+        <article><svg class="icon" aria-hidden="true"><use href="#bill"/></svg><div><h2>GST billing</h2><p>Automatic tax splits</p></div></article>
+        <article><svg class="icon" aria-hidden="true"><use href="#box"/></svg><div><h2>Inventory</h2><p>Batch &amp; expiry tracking</p></div></article>
+        <article><svg class="icon" aria-hidden="true"><use href="#wallet"/></svg><div><h2>Digital ledgers</h2><p>Customer &amp; supplier dues</p></div></article>
+        <article><svg class="icon" aria-hidden="true"><use href="#report"/></svg><div><h2>Business reports</h2><p>Excel &amp; PDF exports</p></div></article>
+      </div>
+    </section>
+
+    <section class="wrap block" id="businesses">
+      <p class="eyebrow">Who it’s for</p>
+      <h2>How does mRetail fit your business?</h2>
+      <div class="chooser">
+        <div class="choices" role="group" aria-label="Choose your business type">
+          <button aria-pressed="true" aria-controls="retail"><svg class="icon" aria-hidden="true"><use href="#store"/></svg>Retail &amp; kirana</button>
+          <button aria-pressed="false" aria-controls="pharmacy"><svg class="icon" aria-hidden="true"><use href="#cross"/></svg>Pharmacies</button>
+          <button aria-pressed="false" aria-controls="wholesale"><svg class="icon" aria-hidden="true"><use href="#truck"/></svg>Wholesalers</button>
+          <button aria-pressed="false" aria-controls="service"><svg class="icon" aria-hidden="true"><use href="#scissors"/></svg>Salons &amp; clinics</button>
+          <button aria-pressed="false" aria-controls="multiple"><svg class="icon" aria-hidden="true"><use href="#shops"/></svg>Multiple shops</button>
+        </div>
+        <div class="examples" aria-live="polite">
+          <article id="retail">
+            <div><h3>Keep the queue moving.</h3>
+              <p>Find an item with F2, apply a discount and take cash and UPI on the same bill. Sell loose pieces even when you buy by the box.</p>
+              <a class="text-link" href="pos.html">Try the billing demo <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+            </div>
+            <div class="sample">
+              <div class="sample-head">Walk-in sale <span>Paid</span></div>
+              <p>Rice · 5 kg <b>₹640</b></p><p>Cooking oil · 3 L <b>₹600</b></p>
+              <p class="total">Grand total <b>₹1,240</b></p><p>Cash ₹240 <b>UPI ₹1,000</b></p>
+            </div>
+          </article>
+          <article id="pharmacy" hidden>
+            <div><h3>Sell the right batch first.</h3>
+              <p>See which lots expire soon. At checkout, mRetail suggests the nearest valid expiry and blocks expired stock. Set a printed MRP to prevent overcharging.</p>
+              <a class="text-link" href="products.html">Explore stock lots <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+            </div>
+            <div class="sample">
+              <div class="sample-head">Batch check</div>
+              <p>Batch A12 <span class="red">Expired · blocked</span></p><p>Batch A16 <span class="amber">Expires in 12 days</span></p>
+              <p>Batch B01 <span>Valid</span></p><p class="total">Suggested batch <b>A16</b></p>
+            </div>
+          </article>
+          <article id="wholesale" hidden>
+            <div><h3>Know what’s still due.</h3>
+              <p>Bill at GST-exclusive rates, let mRetail calculate local or interstate taxes, and record part-payments against an invoice. Check what you owe suppliers, too.</p>
+              <a class="text-link" href="index.html#receivables">View sample receivables <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+            </div>
+            <div class="sample">
+              <div class="sample-head">Sharma Traders <span class="amber">Part-paid</span></div>
+              <p>Taxable amount <b>₹20,000</b></p><p>IGST · 18% <b>₹3,600</b></p>
+              <p>Received <b>−₹15,000</b></p><p class="total">Balance due <b>₹8,600</b></p>
+            </div>
+          </article>
+          <article id="service" hidden>
+            <div><h3>Bill for your time and your products.</h3>
+              <p>Save service prices, assign a staff member to a sale and review sales by staff. Bill goods and services together or enable separate invoice series.</p>
+              <a class="text-link" href="products.html">Explore the catalogue <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+            </div>
+            <div class="sample">
+              <div class="sample-head">Salon visit <span>Paid</span></div>
+              <p>Haircut · Service <b>₹500</b></p><p>Shampoo · 1 bottle <b>₹350</b></p>
+              <p class="total">Grand total <b>₹850</b></p><p>Staff member <b>Priya</b></p>
+            </div>
+          </article>
+          <article id="multiple" hidden>
+            <div><h3>One sign-in, separate books.</h3>
+              <p>Switch businesses without signing out. Each keeps its own GSTIN, invoice numbers, inventory and ledgers. Each business has its own subscription.</p>
+              <a class="text-link" href="index.html">Try the shop switcher <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+            </div>
+            <div class="sample">
+              <div class="sample-head">Your businesses</div>
+              <p>Aarav Mart · Pune <span>Current shop</span></p><p>Aarav Depot · Nashik</p>
+              <p class="total">Pune · Sales today <b>₹48,620</b></p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="pricing">
+      <div class="wrap plan">
+        <div>
+          <p class="eyebrow">Pricing</p>
+          <h2>One plan. All features.</h2>
+          <p>Pay for one year at a time. Renew when you choose, with no automatic debit.</p>
+          <ul>
+            <li>GST invoices, purchases and returns</li>
+            <li>Stock lots, expiry alerts and party ledgers</li>
+            <li>Sales, purchase, stock and expiry reports</li>
+          </ul>
+        </div>
+        <div class="price">
+          <h3>mRetail Annual</h3>
+          <p><strong>₹12,000</strong> + 18% GST</p>
+          <p>₹14,160 including GST per business per year</p>
+          <a class="button" href="/">Start free trial <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+          <small>For your first business. No payment details needed.</small>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap block" id="faq">
+      <p class="eyebrow">FAQs</p>
+      <h2>Before you start</h2>
+      <details><summary>How does the free trial work?</summary><p>Sign in and set up your first business. When trials are available, you can try mRetail without entering payment details. Check the trial end date in Billing. Each user can receive one trial.</p></details>
+      <details><summary>Can I use mRetail on my phone?</summary><p>Yes. Open mRetail in your phone’s browser. For a busy billing counter, use a computer with a keyboard to search products and enter exact cash with shortcuts.</p></details>
+      <details><summary>Can I print GST bills with my shop logo?</summary><p>Yes. Upload your logo in Company Settings and print sales invoices on A4 paper from your browser. mRetail calculates CGST and SGST for local sales or IGST for interstate sales.</p></details>
+      <details><summary>What happens if I don’t renew?</summary><p>Your records stay accessible. In read-only mode you can still view past transactions, print bills and export reports. Renew to create, edit or post new records.</p></details>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap">
+      <a class="brand" href="#top"><svg aria-hidden="true"><use href="#shop"/></svg>mRetail</a>
+      <span>By Mahiruho</span>
+      <a href="index.html">Explore demo</a><a href="/">Sign in</a>
+    </div>
+  </footer>
+  <script>
+    const menu = document.querySelector('#nav-toggle');
+    const links = document.querySelector('#links');
+    function showMenu(open) {
+      menu.setAttribute('aria-expanded', String(open));
+      links.classList.toggle('open', open);
+    }
+    menu.addEventListener('click', () => {
+      const open = !links.classList.contains('open');
+      showMenu(open);
+      if (open) links.querySelector('a').focus({ preventScroll: true });
+    });
+    document.addEventListener('focusin', event => {
+      if (!links.contains(event.target) && event.target !== menu) showMenu(false);
+    });
+    document.addEventListener('click', event => {
+      if (!menu.contains(event.target)) showMenu(false);
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && links.classList.contains('open')) {
+        showMenu(false);
+        menu.focus();
+      }
+    });
+    const choices = document.querySelectorAll('.choices button');
+    choices.forEach(button => button.addEventListener('click', () => {
+      for (const choice of choices) {
+        const selected = choice === button;
+        choice.setAttribute('aria-pressed', String(selected));
+        document.getElementById(choice.getAttribute('aria-controls')).hidden = !selected;
+      }
+    }));
+  </script>
+</body>
+</html>
